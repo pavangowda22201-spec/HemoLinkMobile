@@ -174,7 +174,7 @@ export default function RequestDetailsScreen() {
             styles.acceptButton,
             pressed && styles.buttonPressed,
           ]}
-          onPress={() => setResponse('accepted')}
+                   onPress={() => router.push('/active-request')}
         >
           <Text style={styles.acceptButtonText}>ACCEPT REQUEST</Text>
           <Text style={styles.acceptArrow}>→</Text>
