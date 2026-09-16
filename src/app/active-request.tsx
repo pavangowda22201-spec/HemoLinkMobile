@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
-
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 export default function ActiveRequestScreen() {
+      const [currentStep, setCurrentStep] = useState(1);
   return (
     <View style={styles.container}>
       <View style={styles.content}>
@@ -53,41 +54,148 @@ export default function ActiveRequestScreen() {
           <View style={styles.line} />
 
           <View style={styles.step}>
-            <View style={styles.stepCircle}>
-              <Text style={styles.stepNumber}>2</Text>
-            </View>
+           <View
+  style={
+    currentStep >= 2
+      ? styles.stepCircleActive
+      : styles.stepCircle
+  }
+>
+  <Text
+    style={
+      currentStep >= 2
+        ? styles.stepCheck
+        : styles.stepNumber
+    }
+  >
+    {currentStep >= 2 ? '✓' : '2'}
+  </Text>
+</View>
 
             <View>
-              <Text style={styles.stepTitle}>On the way</Text>
+              <Text
+  style={
+    currentStep >= 2
+      ? styles.stepTitleActive
+      : styles.stepTitle
+  }
+>
+  On the way
+</Text>
               <Text style={styles.stepText}>Start your journey</Text>
             </View>
           </View>
 
           <View style={styles.line} />
 
-          <View style={styles.step}>
-            <View style={styles.stepCircle}>
-              <Text style={styles.stepNumber}>3</Text>
-            </View>
+         <View style={styles.step}>
+  <View
+    style={
+      currentStep >= 3
+        ? styles.stepCircleActive
+        : styles.stepCircle
+    }
+  >
+    <Text
+      style={
+        currentStep >= 3
+          ? styles.stepCheck
+          : styles.stepNumber
+      }
+    >
+      {currentStep >= 3 ? '✓' : '3'}
+    </Text>
+  </View>
 
-            <View>
-              <Text style={styles.stepTitle}>Arrived</Text>
-              <Text style={styles.stepText}>Reach the hospital</Text>
-            </View>
-          </View>
+  <View>
+    <Text
+      style={
+        currentStep >= 3
+          ? styles.stepTitleActive
+          : styles.stepTitle
+      }
+    >
+      Arrived
+    </Text>
+    <Text style={styles.stepText}>Reach the hospital</Text>
+  </View>
+</View>
 
           <View style={styles.line} />
 
           <View style={styles.step}>
-            <View style={styles.stepCircle}>
-              <Text style={styles.stepNumber}>4</Text>
-            </View>
+  <View
+    style={
+      currentStep >= 4
+        ? styles.stepCircleActive
+        : styles.stepCircle
+    }
+  >
+    <Text
+      style={
+        currentStep >= 4
+          ? styles.stepCheck
+          : styles.stepNumber
+      }
+    >
+      {currentStep >= 4 ? '✓' : '4'}
+    </Text>
+  </View>
 
-            <View>
-              <Text style={styles.stepTitle}>Completed</Text>
-              <Text style={styles.stepText}>Donation confirmed</Text>
-            </View>
-          </View>
+  <View>
+    <Text
+      style={
+        currentStep >= 4
+          ? styles.stepTitleActive
+          : styles.stepTitle
+      }
+    >
+      Completed
+    </Text>
+    <Text style={styles.stepText}>Donation confirmed</Text>
+  </View>
+</View>
+          <Pressable
+  style={{
+    marginTop: 18,
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: '#C62630',
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+  }}
+  onPress={() => {
+  if (currentStep < 4) {
+    setCurrentStep(currentStep + 1);
+  }
+}}
+>
+  <Text
+    style={{
+      color: '#FFFFFF',
+      fontSize: 12,
+      fontWeight: '900',
+      letterSpacing: 0.5,
+    }}
+  >
+   {currentStep === 1 && 'START JOURNEY'}
+{currentStep === 2 && "I'VE ARRIVED"}
+{currentStep === 3 && 'CONFIRM DONATION'}
+{currentStep >= 4 && 'DONATION COMPLETED'}
+  </Text>
+
+  <Text
+    style={{
+      color: '#FFFFFF',
+      fontSize: 18,
+      fontWeight: '700',
+    }}
+  >
+    →
+  </Text>
+</Pressable>
         </View>
       </View>
     </View>
