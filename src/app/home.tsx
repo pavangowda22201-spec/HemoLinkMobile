@@ -172,10 +172,13 @@ onPress={() => router.push('/requests')}
   <Text style={styles.navText}>HISTORY</Text>
 </Pressable>
 
-        <View style={styles.navItem}>
-          <Text style={styles.navIcon}>○</Text>
-          <Text style={styles.navText}>PROFILE</Text>
-        </View>
+       <Pressable
+  style={styles.navItem}
+  onPress={() => router.push('/profile')}
+>
+  <Text style={styles.navIcon}>○</Text>
+  <Text style={styles.navText}>PROFILE</Text>
+</Pressable>
       </View>
     </View>
   );
