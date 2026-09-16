@@ -1,13 +1,21 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import {
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-
 export default function EditProfileScreen() {
+  const [name, setName] = useState('Pavan Gowda');
+  const [email, setEmail] = useState('pavan@example.com');
+  const [phone, setPhone] = useState('+91 98765 43210');
+  const [age, setAge] = useState('24');
+  const [gender, setGender] = useState('Male');
+  const [location, setLocation] = useState('Bengaluru');
   return (
     <View style={styles.container}>
       <ScrollView
@@ -36,55 +44,61 @@ export default function EditProfileScreen() {
         <View style={styles.formCard}>
           <Text style={styles.label}>FULL NAME</Text>
           <TextInput
-            style={styles.input}
-            value="Pavan Gowda"
-            placeholder="Enter your full name"
-            placeholderTextColor="#99918B"
-          />
+  style={styles.input}
+  value={name}
+  onChangeText={setName}
+  placeholder="Enter your full name"
+  placeholderTextColor="#99918B"
+/>
 
           <Text style={styles.label}>EMAIL</Text>
-          <TextInput
-            style={styles.input}
-            value="pavan@example.com"
-            placeholder="Enter your email"
-            placeholderTextColor="#99918B"
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
+         <TextInput
+  style={styles.input}
+  value={email}
+  onChangeText={setEmail}
+  placeholder="Enter your email"
+  placeholderTextColor="#99918B"
+  keyboardType="email-address"
+  autoCapitalize="none"
+/>
 
           <Text style={styles.label}>PHONE</Text>
-          <TextInput
-            style={styles.input}
-            value="+91 98765 43210"
-            placeholder="Enter your phone number"
-            placeholderTextColor="#99918B"
-            keyboardType="phone-pad"
-          />
+         <TextInput
+  style={styles.input}
+  value={phone}
+  onChangeText={setPhone}
+  placeholder="Enter your phone number"
+  placeholderTextColor="#99918B"
+  keyboardType="phone-pad"
+/>
 
           <Text style={styles.label}>AGE</Text>
           <TextInput
-            style={styles.input}
-            value="24"
-            placeholder="Enter your age"
-            placeholderTextColor="#99918B"
-            keyboardType="number-pad"
-          />
+  style={styles.input}
+  value={age}
+  onChangeText={setAge}
+  placeholder="Enter your age"
+  placeholderTextColor="#99918B"
+  keyboardType="number-pad"
+/>
 
           <Text style={styles.label}>GENDER</Text>
           <TextInput
-            style={styles.input}
-            value="Male"
-            placeholder="Enter your gender"
-            placeholderTextColor="#99918B"
-          />
+  style={styles.input}
+  value={gender}
+  onChangeText={setGender}
+  placeholder="Enter your gender"
+  placeholderTextColor="#99918B"
+/>
 
           <Text style={styles.label}>LOCATION</Text>
-          <TextInput
-            style={styles.input}
-            value="Bengaluru"
-            placeholder="Enter your city"
-            placeholderTextColor="#99918B"
-          />
+         <TextInput
+  style={styles.input}
+  value={location}
+  onChangeText={setLocation}
+  placeholder="Enter your city"
+  placeholderTextColor="#99918B"
+/>
         </View>
 
         <Text style={styles.sectionTitle}>Donor information</Text>
@@ -101,10 +115,26 @@ export default function EditProfileScreen() {
           </Text>
         </View>
 
-        <Pressable style={styles.saveButton}>
-          <Text style={styles.saveButtonText}>SAVE CHANGES</Text>
-        </Pressable>
+      <Pressable
+  style={styles.saveButton}
+  onPress={async () => {
+    await AsyncStorage.setItem(
+      'redsync_profile',
+      JSON.stringify({
+        name,
+        email,
+        phone,
+        age,
+        gender,
+        location,
+      })
+    );
 
+    router.back();
+  }}
+>
+  <Text style={styles.saveButtonText}>SAVE CHANGES</Text>
+</Pressable>
         <Pressable style={styles.cancelButton}>
           <Text style={styles.cancelButtonText}>CANCEL</Text>
         </Pressable>

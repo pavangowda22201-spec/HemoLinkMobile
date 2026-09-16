@@ -1,7 +1,29 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 export default function ProfileScreen() {
-  return (
+  const [profile, setProfile] = useState({
+    name: 'Pavan Gowda',
+    email: 'pavan@example.com',
+    phone: '+91 98765 43210',
+    age: '24',
+    gender: 'Male',
+    location: 'Bengaluru',
+  });
+
+  useEffect(() => {
+    const loadProfile = async () => {
+      const savedProfile = await AsyncStorage.getItem('redsync_profile');
+
+      if (savedProfile) {
+        setProfile(JSON.parse(savedProfile));
+      }
+    };
+
+    loadProfile();
+      }, []);
+    return (
     <View style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -20,15 +42,15 @@ export default function ProfileScreen() {
 
                    <View style={styles.profileInfo}>
             <View style={styles.nameRow}>
-              <Text style={styles.name}>Pavan Gowda</Text>
+              <Text style={styles.name}>{profile.name}</Text>
 
               <View style={styles.verifiedBadge}>
                 <Text style={styles.verifiedText}>✓ VERIFIED</Text>
               </View>
             </View>
 
-            <Text style={styles.profileMeta}>O+ • Bengaluru</Text>
-            <Text style={styles.profileEmail}>pavan@example.com</Text>
+           <Text style={styles.profileMeta}>O+ • {profile.location}</Text>
+           <Text style={styles.profileEmail}>{profile.email}</Text>
 
             <Pressable
               style={styles.editButton}
@@ -59,7 +81,7 @@ export default function ProfileScreen() {
 
             <View>
               <Text style={styles.label}>AGE</Text>
-              <Text style={styles.value}>24 years</Text>
+           <Text style={styles.infoValue}>{profile.gender}</Text>
             </View>
           </View>
 
@@ -73,7 +95,7 @@ export default function ProfileScreen() {
 
             <View>
               <Text style={styles.label}>LOCATION</Text>
-              <Text style={styles.value}>Bengaluru</Text>
+            <Text style={styles.infoValue}>{profile.location}</Text>
             </View>
           </View>
 
@@ -81,7 +103,7 @@ export default function ProfileScreen() {
 
           <View>
             <Text style={styles.label}>PHONE</Text>
-            <Text style={styles.value}>+91 98765 43210</Text>
+           <Text style={styles.infoValue}>{profile.phone}</Text>
           </View>
         </View>
 
