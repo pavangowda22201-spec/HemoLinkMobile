@@ -1,5 +1,5 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-
+import { router } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 export default function ProfileScreen() {
   return (
     <View style={styles.container}>
@@ -18,7 +18,7 @@ export default function ProfileScreen() {
             <Text style={styles.avatarText}>PG</Text>
           </View>
 
-          <View style={styles.profileInfo}>
+                   <View style={styles.profileInfo}>
             <View style={styles.nameRow}>
               <Text style={styles.name}>Pavan Gowda</Text>
 
@@ -29,6 +29,13 @@ export default function ProfileScreen() {
 
             <Text style={styles.profileMeta}>O+ • Bengaluru</Text>
             <Text style={styles.profileEmail}>pavan@example.com</Text>
+
+            <Pressable
+              style={styles.editButton}
+              onPress={() => router.push('/edit-profile')}
+            >
+              <Text style={styles.editButtonText}>EDIT PROFILE</Text>
+            </Pressable>
           </View>
         </View>
 
