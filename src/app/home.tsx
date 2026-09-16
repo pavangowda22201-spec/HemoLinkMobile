@@ -158,7 +158,7 @@ export default function HomeScreen() {
 
         <Pressable
           style={styles.navItem}
-          onPress={() => router.push('/explore')}
+onPress={() => router.push('/requests')}
         >
           <Text style={styles.navIcon}>◉</Text>
           <Text style={styles.navText}>REQUESTS</Text>
