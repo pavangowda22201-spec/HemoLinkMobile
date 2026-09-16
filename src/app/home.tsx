@@ -1,7 +1,15 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
 
 export default function HomeScreen() {
+      const [isAvailable, setIsAvailable] = useState(true);
   return (
     <View style={styles.container}>
       <ScrollView
@@ -19,20 +27,47 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.statusCard}>
+               <Pressable
+          style={styles.statusCard}
+          onPress={() => setIsAvailable((current) => !current)}
+        >
           <View>
             <Text style={styles.statusLabel}>DONOR STATUS</Text>
-            <Text style={styles.statusTitle}>You are available</Text>
+
+            <Text style={styles.statusTitle}>
+              {isAvailable ? 'You are available' : 'You are unavailable'}
+            </Text>
+
             <Text style={styles.statusSubtitle}>
-              Nearby emergency requests can reach you.
+              {isAvailable
+                ? 'Nearby emergency requests can reach you.'
+                : 'You will not receive new emergency requests.'}
             </Text>
           </View>
 
-          <View style={styles.statusPill}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusPillText}>ONLINE</Text>
+          <View
+            style={[
+              styles.statusPill,
+              !isAvailable && styles.statusPillOffline,
+            ]}
+          >
+            <View
+              style={[
+                styles.statusDot,
+                !isAvailable && styles.statusDotOffline,
+              ]}
+            />
+
+            <Text
+              style={[
+                styles.statusPillText,
+                !isAvailable && styles.statusPillTextOffline,
+              ]}
+            >
+              {isAvailable ? 'ONLINE' : 'OFFLINE'}
+            </Text>
           </View>
-        </View>
+        </Pressable>
 
         <Text style={styles.sectionTitle}>Emergency requests</Text>
 
@@ -246,6 +281,17 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1,
     color: '#C62630',
+  },
+    statusPillOffline: {
+    backgroundColor: '#EEE9E5',
+  },
+
+  statusDotOffline: {
+    backgroundColor: '#8A827D',
+  },
+
+  statusPillTextOffline: {
+    color: '#756F6B',
   },
 
   sectionTitle: {
