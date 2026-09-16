@@ -1,3 +1,4 @@
+
 import { router } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -22,7 +23,7 @@ export default function LoginScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.glow} />
+      <View style={styles.backgroundGlow} />
 
       <View style={styles.content}>
         <Pressable onPress={() => router.back()} style={styles.backButton}>
@@ -50,7 +51,12 @@ export default function LoginScreen() {
             onPress={() => setMode('login')}
             style={[styles.tab, !isRegister && styles.activeTab]}
           >
-            <Text style={[styles.tabText, !isRegister && styles.activeTabText]}>
+            <Text
+              style={[
+                styles.tabText,
+                !isRegister && styles.activeTabText,
+              ]}
+            >
               LOGIN
             </Text>
           </Pressable>
@@ -59,7 +65,12 @@ export default function LoginScreen() {
             onPress={() => setMode('register')}
             style={[styles.tab, isRegister && styles.activeTab]}
           >
-            <Text style={[styles.tabText, isRegister && styles.activeTabText]}>
+            <Text
+              style={[
+                styles.tabText,
+                isRegister && styles.activeTabText,
+              ]}
+            >
               REGISTER
             </Text>
           </Pressable>
@@ -71,10 +82,12 @@ export default function LoginScreen() {
           <View style={styles.phoneInput}>
             <Text style={styles.country}>+91</Text>
 
+            <View style={styles.divider} />
+
             <TextInput
               style={styles.phoneField}
               placeholder="Enter mobile number"
-              placeholderTextColor="#58706D"
+              placeholderTextColor="#9A9693"
               keyboardType="phone-pad"
               maxLength={10}
               value={phone}
@@ -89,7 +102,7 @@ export default function LoginScreen() {
             placeholder={
               isRegister ? 'Create a password' : 'Enter your password'
             }
-            placeholderTextColor="#58706D"
+            placeholderTextColor="#9A9693"
             secureTextEntry
             value={password}
             onChangeText={setPassword}
@@ -124,7 +137,7 @@ export default function LoginScreen() {
       </View>
 
       <Text style={styles.footer}>
-        HEMOLINK • SECURE DONOR ACCESS
+        REDSYNC • SECURE DONOR ACCESS
       </Text>
     </KeyboardAvoidingView>
   );
@@ -133,17 +146,17 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#071114',
+    backgroundColor: '#F8F5F1',
   },
 
-  glow: {
+  backgroundGlow: {
     position: 'absolute',
     width: 260,
     height: 260,
     borderRadius: 130,
-    backgroundColor: 'rgba(40,214,188,0.06)',
-    top: -120,
-    right: -80,
+    backgroundColor: 'rgba(198, 38, 48, 0.055)',
+    top: -125,
+    right: -85,
   },
 
   content: {
@@ -158,16 +171,16 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0C1C20',
+    backgroundColor: '#FFFDFC',
     borderWidth: 1,
-    borderColor: '#183438',
+    borderColor: '#E8E1DC',
   },
 
   backArrow: {
     marginTop: -3,
     fontSize: 31,
     fontWeight: '300',
-    color: '#DCE9E7',
+    color: '#292625',
   },
 
   logo: {
@@ -177,16 +190,16 @@ const styles = StyleSheet.create({
     marginTop: 23,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0C1C20',
+    backgroundColor: '#FFFDFC',
     borderWidth: 1,
-    borderColor: '#1B3A3D',
+    borderColor: '#E8E1DC',
   },
 
   drop: {
     width: 19,
     height: 25,
     borderRadius: 14,
-    backgroundColor: '#28D6BC',
+    backgroundColor: '#C62630',
     transform: [{ rotate: '45deg' }],
   },
 
@@ -195,7 +208,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '900',
     letterSpacing: 3,
-    color: '#8FAAA6',
+    color: '#77706C',
   },
 
   title: {
@@ -203,7 +216,7 @@ const styles = StyleSheet.create({
     fontSize: 31,
     lineHeight: 37,
     fontWeight: '800',
-    color: '#F3FAF8',
+    color: '#211F1E',
   },
 
   subtitle: {
@@ -211,7 +224,7 @@ const styles = StyleSheet.create({
     maxWidth: 340,
     fontSize: 14,
     lineHeight: 21,
-    color: '#8EA6A3',
+    color: '#756F6B',
   },
 
   tabs: {
@@ -219,9 +232,9 @@ const styles = StyleSheet.create({
     marginTop: 27,
     padding: 4,
     borderRadius: 15,
-    backgroundColor: '#0C1C20',
+    backgroundColor: '#EEE9E5',
     borderWidth: 1,
-    borderColor: '#173438',
+    borderColor: '#E2DCD7',
   },
 
   tab: {
@@ -233,18 +246,18 @@ const styles = StyleSheet.create({
   },
 
   activeTab: {
-    backgroundColor: '#28D6BC',
+    backgroundColor: '#C62630',
   },
 
   tabText: {
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1.2,
-    color: '#6E8985',
+    color: '#8C8581',
   },
 
   activeTabText: {
-    color: '#061012',
+    color: '#FFFFFF',
   },
 
   form: {
@@ -256,7 +269,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.3,
-    color: '#819B97',
+    color: '#716A66',
   },
 
   phoneInput: {
@@ -266,23 +279,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     marginBottom: 19,
     borderRadius: 15,
-    backgroundColor: '#0C1C20',
+    backgroundColor: '#FFFDFC',
     borderWidth: 1,
-    borderColor: '#1A3538',
+    borderColor: '#DED7D2',
   },
 
   country: {
-    marginRight: 11,
+    marginRight: 12,
     fontSize: 14,
     fontWeight: '700',
-    color: '#C8D7D5',
+    color: '#373331',
+  },
+
+  divider: {
+    width: 1,
+    height: 22,
+    marginRight: 12,
+    backgroundColor: '#DED7D2',
   },
 
   phoneField: {
     flex: 1,
     height: '100%',
     fontSize: 14,
-    color: '#F3FAF8',
+    color: '#242120',
   },
 
   input: {
@@ -290,16 +310,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     borderRadius: 15,
     fontSize: 14,
-    color: '#F3FAF8',
-    backgroundColor: '#0C1C20',
+    color: '#242120',
+    backgroundColor: '#FFFDFC',
     borderWidth: 1,
-    borderColor: '#1A3538',
+    borderColor: '#DED7D2',
   },
 
   helper: {
     marginTop: 8,
     fontSize: 11,
-    color: '#5F7774',
+    color: '#8A827D',
   },
 
   button: {
@@ -310,25 +330,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#28D6BC',
+    backgroundColor: '#C62630',
   },
 
   buttonPressed: {
-    opacity: 0.8,
+    opacity: 0.82,
   },
 
   buttonText: {
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.25,
-    color: '#061012',
+    color: '#FFFFFF',
   },
 
   arrow: {
     position: 'absolute',
     right: 19,
     fontSize: 24,
-    color: '#061012',
+    color: '#FFFFFF',
   },
 
   forgot: {
@@ -339,7 +359,7 @@ const styles = StyleSheet.create({
   forgotText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#28D6BC',
+    color: '#C62630',
   },
 
   footer: {
@@ -348,6 +368,6 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontWeight: '800',
     letterSpacing: 1.8,
-    color: '#435653',
+    color: '#A39B96',
   },
 });

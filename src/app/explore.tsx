@@ -33,21 +33,27 @@ export default function WelcomeScreen() {
         <View style={styles.featureRow}>
           <View style={styles.feature}>
             <Text style={styles.featureNumber}>01</Text>
-            <Text style={styles.featureText}>Find nearby{'\n'}requests</Text>
+            <Text style={styles.featureText}>
+              Find nearby{'\n'}requests
+            </Text>
           </View>
 
           <View style={styles.divider} />
 
           <View style={styles.feature}>
             <Text style={styles.featureNumber}>02</Text>
-            <Text style={styles.featureText}>Respond when{'\n'}you can help</Text>
+            <Text style={styles.featureText}>
+              Respond when{'\n'}you can help
+            </Text>
           </View>
 
           <View style={styles.divider} />
 
           <View style={styles.feature}>
             <Text style={styles.featureNumber}>03</Text>
-            <Text style={styles.featureText}>Help save{'\n'}a life</Text>
+            <Text style={styles.featureText}>
+              Help save{'\n'}a life
+            </Text>
           </View>
         </View>
       </View>
@@ -65,7 +71,7 @@ export default function WelcomeScreen() {
         </Pressable>
 
         <Text style={styles.footer}>
-          HEMOLINK • DONOR MOBILE
+          REDSYNC • DONOR MOBILE
         </Text>
       </View>
     </View>
@@ -75,7 +81,7 @@ export default function WelcomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#071114',
+    backgroundColor: '#F8F5F1',
     paddingHorizontal: 24,
   },
 
@@ -84,7 +90,7 @@ const styles = StyleSheet.create({
     width: 260,
     height: 260,
     borderRadius: 130,
-    backgroundColor: 'rgba(40, 214, 188, 0.07)',
+    backgroundColor: 'rgba(198, 38, 48, 0.055)',
     top: -120,
     right: -80,
   },
@@ -101,16 +107,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#0C1C20',
+    backgroundColor: '#FFFDFC',
     borderWidth: 1,
-    borderColor: '#173438',
+    borderColor: '#E5DEDA',
   },
 
   badgeDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#28D6BC',
+    backgroundColor: '#C62630',
     marginRight: 8,
   },
 
@@ -118,7 +124,7 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1.2,
-    color: '#A8C4C0',
+    color: '#77706C',
   },
 
   iconContainer: {
@@ -132,16 +138,16 @@ const styles = StyleSheet.create({
     borderRadius: 41,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0C1C20',
+    backgroundColor: '#FFFDFC',
     borderWidth: 1,
-    borderColor: '#1B3A3D',
+    borderColor: '#E5DEDA',
   },
 
   drop: {
     width: 28,
     height: 37,
     borderRadius: 20,
-    backgroundColor: '#28D6BC',
+    backgroundColor: '#C62630',
     transform: [{ rotate: '45deg' }],
   },
 
@@ -149,19 +155,19 @@ const styles = StyleSheet.create({
     fontSize: 39,
     lineHeight: 45,
     fontWeight: '800',
-    color: '#F3FAF8',
+    color: '#211F1E',
     letterSpacing: -1,
   },
 
   titleAccent: {
-    color: '#28D6BC',
+    color: '#C62630',
   },
 
   description: {
     marginTop: 18,
     fontSize: 15,
     lineHeight: 23,
-    color: '#92AAA7',
+    color: '#756F6B',
     maxWidth: 340,
   },
 
@@ -179,7 +185,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1,
-    color: '#28D6BC',
+    color: '#C62630',
     marginBottom: 7,
   },
 
@@ -187,13 +193,13 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     fontWeight: '600',
-    color: '#AFC1BE',
+    color: '#625C58',
   },
 
   divider: {
     width: 1,
     height: 34,
-    backgroundColor: '#1A3033',
+    backgroundColor: '#DED7D2',
     marginHorizontal: 10,
   },
 
@@ -204,7 +210,7 @@ const styles = StyleSheet.create({
   button: {
     height: 58,
     borderRadius: 18,
-    backgroundColor: '#28D6BC',
+    backgroundColor: '#C62630',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -212,14 +218,14 @@ const styles = StyleSheet.create({
   },
 
   buttonPressed: {
-    opacity: 0.8,
+    opacity: 0.82,
   },
 
   buttonText: {
     fontSize: 13,
     fontWeight: '900',
     letterSpacing: 1.5,
-    color: '#061012',
+    color: '#FFFFFF',
   },
 
   arrow: {
@@ -227,7 +233,7 @@ const styles = StyleSheet.create({
     right: 20,
     fontSize: 25,
     fontWeight: '500',
-    color: '#061012',
+    color: '#FFFFFF',
   },
 
   footer: {
@@ -236,6 +242,6 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontWeight: '700',
     letterSpacing: 2,
-    color: '#4E6865',
+    color: '#A39B96',
   },
 });
