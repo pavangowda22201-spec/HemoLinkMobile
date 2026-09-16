@@ -1,180 +1,241 @@
-import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ExternalLink } from '@/components/external-link';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Collapsible } from '@/components/ui/collapsible';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-
-export default function TabTwoScreen() {
-  const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
-  const theme = useTheme();
-
-  const contentPlatformStyle = Platform.select({
-    android: {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
-    web: {
-      paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
-  });
-
+export default function WelcomeScreen() {
   return (
-    <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
-      contentInset={insets}
-      contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
-      <ThemedView style={styles.container}>
-        <ThemedView style={styles.titleContainer}>
-          <ThemedText type="subtitle">Explore</ThemedText>
-          <ThemedText style={styles.centerText} themeColor="textSecondary">
-            This starter app includes example{'\n'}code to help you get started.
-          </ThemedText>
+    <View style={styles.container}>
+      <View style={styles.topGlow} />
 
-          <ExternalLink href="https://docs.expo.dev" asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.linkButton}>
-                <ThemedText type="link">Expo documentation</ThemedText>
-                <SymbolView
-                  tintColor={theme.text}
-                  name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
-                  size={12}
-                />
-              </ThemedView>
-            </Pressable>
-          </ExternalLink>
-        </ThemedView>
+      <View style={styles.content}>
+        <View style={styles.badge}>
+          <View style={styles.badgeDot} />
+          <Text style={styles.badgeText}>BLOOD RESPONSE NETWORK</Text>
+        </View>
 
-        <ThemedView style={styles.sectionsWrapper}>
-          <Collapsible title="File-based routing">
-            <ThemedText type="small">
-              This app has two screens: <ThemedText type="code">src/app/index.tsx</ThemedText> and{' '}
-              <ThemedText type="code">src/app/explore.tsx</ThemedText>
-            </ThemedText>
-            <ThemedText type="small">
-              The layout file in <ThemedText type="code">src/app/_layout.tsx</ThemedText> sets up
-              the tab navigator.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/router/introduction">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+        <View style={styles.iconContainer}>
+          <View style={styles.iconCircle}>
+            <View style={styles.drop} />
+          </View>
+        </View>
 
-          <Collapsible title="Android, iOS, and web support">
-            <ThemedView type="backgroundElement" style={styles.collapsibleContent}>
-              <ThemedText type="small">
-                You can open this project on Android, iOS, and the web. To open the web version,
-                press <ThemedText type="smallBold">w</ThemedText> in the terminal running this
-                project.
-              </ThemedText>
-              <Image
-                source={require('@/assets/images/tutorial-web.png')}
-                style={styles.imageTutorial}
-              />
-            </ThemedView>
-          </Collapsible>
+        <Text style={styles.title}>
+          Every donor
+          {'\n'}
+          can make a
+          <Text style={styles.titleAccent}> difference.</Text>
+        </Text>
 
-          <Collapsible title="Images">
-            <ThemedText type="small">
-              For static images, you can use the <ThemedText type="code">@2x</ThemedText> and{' '}
-              <ThemedText type="code">@3x</ThemedText> suffixes to provide files for different
-              screen densities.
-            </ThemedText>
-            <Image source={require('@/assets/images/react-logo.png')} style={styles.imageReact} />
-            <ExternalLink href="https://reactnative.dev/docs/images">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+        <Text style={styles.description}>
+          RedSync connects blood donors with people who need help,
+          making urgent blood matching faster and simpler.
+        </Text>
 
-          <Collapsible title="Light and dark mode components">
-            <ThemedText type="small">
-              This template has light and dark mode support. The{' '}
-              <ThemedText type="code">useColorScheme()</ThemedText> hook lets you inspect what the
-              user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+        <View style={styles.featureRow}>
+          <View style={styles.feature}>
+            <Text style={styles.featureNumber}>01</Text>
+            <Text style={styles.featureText}>Find nearby{'\n'}requests</Text>
+          </View>
 
-          <Collapsible title="Animations">
-            <ThemedText type="small">
-              This template includes an example of an animated component. The{' '}
-              <ThemedText type="code">src/components/ui/collapsible.tsx</ThemedText> component uses
-              the powerful <ThemedText type="code">react-native-reanimated</ThemedText> library to
-              animate opening this hint.
-            </ThemedText>
-          </Collapsible>
-        </ThemedView>
-        {Platform.OS === 'web' && <WebBadge />}
-      </ThemedView>
-    </ScrollView>
+          <View style={styles.divider} />
+
+          <View style={styles.feature}>
+            <Text style={styles.featureNumber}>02</Text>
+            <Text style={styles.featureText}>Respond when{'\n'}you can help</Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.feature}>
+            <Text style={styles.featureNumber}>03</Text>
+            <Text style={styles.featureText}>Help save{'\n'}a life</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.bottomSection}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.button,
+            pressed && styles.buttonPressed,
+          ]}
+          onPress={() => router.push('/login')}
+        >
+          <Text style={styles.buttonText}>GET STARTED</Text>
+          <Text style={styles.arrow}>→</Text>
+        </Pressable>
+
+        <Text style={styles.footer}>
+          HEMOLINK • DONOR MOBILE
+        </Text>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
+  container: {
+    flex: 1,
+    backgroundColor: '#071114',
+    paddingHorizontal: 24,
+  },
+
+  topGlow: {
+    position: 'absolute',
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    backgroundColor: 'rgba(40, 214, 188, 0.07)',
+    top: -120,
+    right: -80,
+  },
+
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+
+  badge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#0C1C20',
+    borderWidth: 1,
+    borderColor: '#173438',
+  },
+
+  badgeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#28D6BC',
+    marginRight: 8,
+  },
+
+  badgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: '#A8C4C0',
+  },
+
+  iconContainer: {
+    marginTop: 34,
+    marginBottom: 28,
+  },
+
+  iconCircle: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0C1C20',
+    borderWidth: 1,
+    borderColor: '#1B3A3D',
+  },
+
+  drop: {
+    width: 28,
+    height: 37,
+    borderRadius: 20,
+    backgroundColor: '#28D6BC',
+    transform: [{ rotate: '45deg' }],
+  },
+
+  title: {
+    fontSize: 39,
+    lineHeight: 45,
+    fontWeight: '800',
+    color: '#F3FAF8',
+    letterSpacing: -1,
+  },
+
+  titleAccent: {
+    color: '#28D6BC',
+  },
+
+  description: {
+    marginTop: 18,
+    fontSize: 15,
+    lineHeight: 23,
+    color: '#92AAA7',
+    maxWidth: 340,
+  },
+
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 34,
+  },
+
+  feature: {
     flex: 1,
   },
-  contentContainer: {
+
+  featureNumber: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: '#28D6BC',
+    marginBottom: 7,
+  },
+
+  featureText: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: '#AFC1BE',
+  },
+
+  divider: {
+    width: 1,
+    height: 34,
+    backgroundColor: '#1A3033',
+    marginHorizontal: 10,
+  },
+
+  bottomSection: {
+    paddingBottom: 28,
+  },
+
+  button: {
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: '#28D6BC',
     flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  container: {
-    maxWidth: MaxContentWidth,
-    flexGrow: 1,
-  },
-  titleContainer: {
-    gap: Spacing.three,
     alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.six,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
   },
-  centerText: {
+
+  buttonPressed: {
+    opacity: 0.8,
+  },
+
+  buttonText: {
+    fontSize: 13,
+    fontWeight: '900',
+    letterSpacing: 1.5,
+    color: '#061012',
+  },
+
+  arrow: {
+    position: 'absolute',
+    right: 20,
+    fontSize: 25,
+    fontWeight: '500',
+    color: '#061012',
+  },
+
+  footer: {
+    marginTop: 14,
     textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  linkButton: {
-    flexDirection: 'row',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
-    justifyContent: 'center',
-    gap: Spacing.one,
-    alignItems: 'center',
-  },
-  sectionsWrapper: {
-    gap: Spacing.five,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-  },
-  collapsibleContent: {
-    alignItems: 'center',
-  },
-  imageTutorial: {
-    width: '100%',
-    aspectRatio: 296 / 171,
-    borderRadius: Spacing.three,
-    marginTop: Spacing.two,
-  },
-  imageReact: {
-    width: 100,
-    height: 100,
-    alignSelf: 'center',
+    fontSize: 8,
+    fontWeight: '700',
+    letterSpacing: 2,
+    color: '#4E6865',
   },
 });
