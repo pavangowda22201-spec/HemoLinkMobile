@@ -1,4 +1,4 @@
-const API_BASE_URL = 'https://hemolink-jymw.onrender.com';
+const API_BASE_URL = 'http://192.168.1.4:8000';
 
 export async function apiGet<T>(endpoint: string): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${endpoint}`);
