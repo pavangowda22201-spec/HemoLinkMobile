@@ -2,45 +2,163 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+    ActivityIndicator,
     Pressable,
     ScrollView,
     StyleSheet,
     Text,
     View,
 } from 'react-native';
+import { apiGet } from '../services/api';
+
+type EmergencyRequest = {
+  id: number;
+  hospital_name: string;
+  blood_group_needed: string;
+  units_needed: number;
+  urgency: string;
+  status: string;
+  latitude: number;
+  longitude: number;
+  current_radius_km: number;
+  eta_window_minutes: number;
+  notes?: string | null;
+  created_at?: string;
+  fulfilled_at?: string | null;
+};
+
+type Donor = {
+  id: number;
+  name: string;
+  phone: string;
+  blood_group: string;
+  is_available: boolean;
+  is_verified: boolean;
+  is_suspended: boolean;
+  reliability_score: number;
+  total_donations: number;
+  total_no_shows: number;
+  cooldown_until?: string | null;
+};
 
 export default function HomeScreen() {
- const [isAvailable, setIsAvailable] = useState(true);
+  const [isAvailable, setIsAvailable] = useState(true);
+  const [request, setRequest] = useState<EmergencyRequest | null>(null);
+  const [donor, setDonor] = useState<Donor | null>(null);
 
-useEffect(() => {
-  const loadAvailability = async () => {
+  const [loadingRequest, setLoadingRequest] = useState(true);
+  const [requestError, setRequestError] = useState(false);
+
+  useEffect(() => {
+    loadHomeData();
+  }, []);
+
+  const loadHomeData = async () => {
     try {
-      const saved = await AsyncStorage.getItem('redsync_availability');
+      const savedAvailability =
+        await AsyncStorage.getItem('redsync_availability');
 
-      if (saved !== null) {
-        setIsAvailable(saved === 'true');
+      if (savedAvailability !== null) {
+        setIsAvailable(savedAvailability === 'true');
       }
+
+      const savedDonor = await AsyncStorage.getItem('redsync_donor');
+
+      if (savedDonor) {
+        try {
+          setDonor(JSON.parse(savedDonor));
+        } catch {
+          console.warn('Failed to parse saved donor');
+        }
+      }
+
+      await loadEmergencyRequest();
     } catch (error) {
-      console.warn('Failed to load donor availability', error);
+      console.warn('Failed to load home data', error);
+      setLoadingRequest(false);
     }
   };
 
-  loadAvailability();
-}, []);
+  const loadEmergencyRequest = async () => {
+    setLoadingRequest(true);
+    setRequestError(false);
 
-const toggleAvailability = async () => {
-  const nextValue = !isAvailable;
-  setIsAvailable(nextValue);
+    try {
+      const response = await apiGet<EmergencyRequest[]>('/requests/');
 
-  try {
-    await AsyncStorage.setItem(
-      'redsync_availability',
-      String(nextValue),
-    );
-  } catch (error) {
-    console.warn('Failed to save donor availability', error);
-  }
-};
+      const requests = Array.isArray(response) ? response : [];
+
+      const activeRequest = requests.find(
+        (item) =>
+          item.status === 'open' ||
+          item.status === 'matching',
+      );
+
+      setRequest(activeRequest ?? null);
+    } catch (error) {
+      console.warn('Failed to load emergency requests', error);
+      setRequestError(true);
+      setRequest(null);
+    } finally {
+      setLoadingRequest(false);
+    }
+  };
+
+  const toggleAvailability = async () => {
+    const nextValue = !isAvailable;
+    setIsAvailable(nextValue);
+
+    try {
+      await AsyncStorage.setItem(
+        'redsync_availability',
+        String(nextValue),
+      );
+    } catch (error) {
+      console.warn('Failed to save donor availability', error);
+    }
+  };
+
+  const openRequest = () => {
+    if (!request) {
+      return;
+    }
+
+    router.push({
+      pathname: '/request-details',
+      params: {
+        requestId: String(request.id),
+      },
+    });
+  };
+
+  const getUrgencyLabel = (urgency?: string) => {
+    if (!urgency) return 'REQUEST';
+
+    return urgency.toUpperCase();
+  };
+
+  const getUrgencyStyle = (urgency?: string) => {
+    if (
+      urgency?.toLowerCase() === 'critical' ||
+      urgency?.toLowerCase() === 'urgent'
+    ) {
+      return styles.urgentBadge;
+    }
+
+    return styles.standardBadge;
+  };
+
+  const getUrgencyTextStyle = (urgency?: string) => {
+    if (
+      urgency?.toLowerCase() === 'critical' ||
+      urgency?.toLowerCase() === 'urgent'
+    ) {
+      return styles.urgentText;
+    }
+
+    return styles.standardText;
+  };
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -87,10 +205,14 @@ const toggleAvailability = async () => {
             </View>
 
             <View style={styles.statusCopy}>
-              <Text style={styles.statusLabel}>DONOR AVAILABILITY</Text>
+              <Text style={styles.statusLabel}>
+                DONOR AVAILABILITY
+              </Text>
 
               <Text style={styles.statusTitle}>
-                {isAvailable ? 'You are available' : 'You are unavailable'}
+                {isAvailable
+                  ? 'You are available'
+                  : 'You are unavailable'}
               </Text>
 
               <Text style={styles.statusSubtitle}>
@@ -113,6 +235,7 @@ const toggleAvailability = async () => {
                 !isAvailable && styles.statusDotOffline,
               ]}
             />
+
             <Text
               style={[
                 styles.statusPillText,
@@ -127,116 +250,300 @@ const toggleAvailability = async () => {
         {/* Emergency section */}
         <View style={styles.sectionHeader}>
           <View>
-            <Text style={styles.sectionEyebrow}>NEEDS YOUR ATTENTION</Text>
-            <Text style={styles.sectionTitle}>Emergency request</Text>
+            <Text style={styles.sectionEyebrow}>
+              NEEDS YOUR ATTENTION
+            </Text>
+            <Text style={styles.sectionTitle}>
+              Emergency request
+            </Text>
           </View>
 
-          <View style={styles.liveBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE</Text>
-          </View>
+          {request && (
+            <View style={styles.liveBadge}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveText}>LIVE</Text>
+            </View>
+          )}
         </View>
 
-        {/* Emergency request card */}
-        <View style={styles.requestCard}>
-          <View style={styles.requestTop}>
-            <View style={styles.urgentBadge}>
-              <View style={styles.urgentDot} />
-              <Text style={styles.urgentText}>URGENT</Text>
-            </View>
+        {/* Loading */}
+        {loadingRequest && (
+          <View style={styles.stateCard}>
+            <ActivityIndicator
+              size="small"
+              color="#C62630"
+            />
 
-            <View style={styles.distanceBadge}>
-              <Text style={styles.distanceText}>2.4 km away</Text>
-            </View>
+            <Text style={styles.stateTitle}>
+              Checking emergency requests
+            </Text>
+
+            <Text style={styles.stateSubtitle}>
+              Connecting to the RedSync network...
+            </Text>
           </View>
+        )}
 
-          <View style={styles.bloodRow}>
-            <View style={styles.bloodCircle}>
-              <Text style={styles.bloodGroup}>O+</Text>
+        {/* Backend error */}
+        {!loadingRequest && requestError && (
+          <View style={styles.stateCard}>
+            <View style={styles.stateIconError}>
+              <Text style={styles.stateIconText}>!</Text>
             </View>
 
-            <View style={styles.bloodCopy}>
-              <Text style={styles.requestTitle}>Blood donation needed</Text>
-              <Text style={styles.hospital}>City Care Hospital</Text>
-              <Text style={styles.location}>Bengaluru</Text>
-            </View>
+            <Text style={styles.stateTitle}>
+              Couldn't load requests
+            </Text>
+
+            <Text style={styles.stateSubtitle}>
+              Check your connection and try again.
+            </Text>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.retryButton,
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={loadEmergencyRequest}
+            >
+              <Text style={styles.retryText}>Try again</Text>
+            </Pressable>
           </View>
+        )}
 
-          <View style={styles.infoGrid}>
-            <View style={styles.infoItem}>
-              <Text style={styles.infoLabel}>UNITS</Text>
-              <Text style={styles.infoValue}>2</Text>
-              <Text style={styles.infoHint}>required</Text>
+        {/* No active request */}
+        {!loadingRequest && !requestError && !request && (
+          <View style={styles.stateCard}>
+            <View style={styles.stateIconNeutral}>
+              <Text style={styles.stateIconText}>✓</Text>
             </View>
 
-            <View style={styles.infoDivider} />
+            <Text style={styles.stateTitle}>
+              No active emergency requests
+            </Text>
 
-            <View style={styles.infoItem}>
-              <Text style={styles.infoLabel}>ETA</Text>
-              <Text style={styles.infoValue}>15 min</Text>
-              <Text style={styles.infoHint}>response</Text>
-            </View>
+            <Text style={styles.stateSubtitle}>
+              You're all set. We'll show a request here when one
+              is available.
+            </Text>
 
-            <View style={styles.infoDivider} />
-
-            <View style={styles.infoItem}>
-              <Text style={styles.infoLabel}>MATCH</Text>
-              <Text style={styles.infoValue}>100%</Text>
-              <Text style={styles.infoHint}>compatible</Text>
-            </View>
+            <Pressable
+              style={({ pressed }) => [
+                styles.refreshButton,
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={loadEmergencyRequest}
+            >
+              <Text style={styles.refreshText}>Refresh</Text>
+            </Pressable>
           </View>
+        )}
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.respondButton,
-              pressed && styles.buttonPressed,
-            ]}
-            onPress={() => router.push('/request-details')}
-          >
-            <View>
-              <Text style={styles.respondEyebrow}>EMERGENCY RESPONSE</Text>
-              <Text style={styles.respondText}>View request</Text>
+        {/* Real emergency request */}
+        {!loadingRequest && !requestError && request && (
+          <View style={styles.requestCard}>
+            <View style={styles.requestTop}>
+              <View
+                style={getUrgencyStyle(request.urgency)}
+              >
+                <View
+                  style={[
+                    styles.urgentDot,
+                    request.urgency?.toLowerCase() !==
+                      'urgent' &&
+                      request.urgency?.toLowerCase() !==
+                        'critical' &&
+                      styles.standardDot,
+                  ]}
+                />
+
+                <Text
+                  style={getUrgencyTextStyle(request.urgency)}
+                >
+                  {getUrgencyLabel(request.urgency)}
+                </Text>
+              </View>
+
+              <View style={styles.distanceBadge}>
+                <Text style={styles.distanceText}>
+                  {request.current_radius_km} km radius
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.arrowCircle}>
-              <Text style={styles.respondArrow}>→</Text>
+            <View style={styles.bloodRow}>
+              <View style={styles.bloodCircle}>
+                <Text style={styles.bloodGroup}>
+                  {request.blood_group_needed}
+                </Text>
+              </View>
+
+              <View style={styles.bloodCopy}>
+                <Text style={styles.requestTitle}>
+                  Blood donation needed
+                </Text>
+
+                <Text style={styles.hospital}>
+                  {request.hospital_name}
+                </Text>
+
+                <Text style={styles.location}>
+                  Bengaluru
+                </Text>
+              </View>
             </View>
-          </Pressable>
-        </View>
+
+            <View style={styles.infoGrid}>
+              <View style={styles.infoItem}>
+                <Text style={styles.infoLabel}>UNITS</Text>
+
+                <Text style={styles.infoValue}>
+                  {request.units_needed}
+                </Text>
+
+                <Text style={styles.infoHint}>
+                  required
+                </Text>
+              </View>
+
+              <View style={styles.infoDivider} />
+
+              <View style={styles.infoItem}>
+                <Text style={styles.infoLabel}>ETA</Text>
+
+                <Text style={styles.infoValue}>
+                  {request.eta_window_minutes} min
+                </Text>
+
+                <Text style={styles.infoHint}>
+                  response
+                </Text>
+              </View>
+
+              <View style={styles.infoDivider} />
+
+              <View style={styles.infoItem}>
+                <Text style={styles.infoLabel}>STATUS</Text>
+
+                <Text
+                  style={[
+                    styles.infoValue,
+                    styles.statusValue,
+                  ]}
+                >
+                  {request.status.toUpperCase()}
+                </Text>
+
+                <Text style={styles.infoHint}>
+                  live
+                </Text>
+              </View>
+            </View>
+
+            {request.notes ? (
+              <View style={styles.notesBox}>
+                <Text style={styles.notesLabel}>NOTE</Text>
+                <Text style={styles.notesText}>
+                  {request.notes}
+                </Text>
+              </View>
+            ) : null}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.respondButton,
+                pressed && styles.buttonPressed,
+              ]}
+              onPress={openRequest}
+            >
+              <View>
+                <Text style={styles.respondEyebrow}>
+                  EMERGENCY RESPONSE
+                </Text>
+
+                <Text style={styles.respondText}>
+                  View request
+                </Text>
+              </View>
+
+              <View style={styles.arrowCircle}>
+                <Text style={styles.respondArrow}>→</Text>
+              </View>
+            </Pressable>
+          </View>
+        )}
 
         {/* Impact */}
         <View style={styles.sectionHeader}>
           <View>
-            <Text style={styles.sectionEyebrow}>YOUR CONTRIBUTION</Text>
-            <Text style={styles.sectionTitle}>Your impact</Text>
+            <Text style={styles.sectionEyebrow}>
+              YOUR CONTRIBUTION
+            </Text>
+
+            <Text style={styles.sectionTitle}>
+              Your impact
+            </Text>
           </View>
         </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <View style={styles.statTop}>
-              <Text style={styles.statNumber}>04</Text>
+              <Text style={styles.statNumber}>
+                {String(donor?.total_donations ?? 0).padStart(
+                  2,
+                  '0',
+                )}
+              </Text>
+
               <Text style={styles.statMark}>+</Text>
             </View>
-            <Text style={styles.statLabel}>DONATIONS</Text>
+
+            <Text style={styles.statLabel}>
+              DONATIONS
+            </Text>
           </View>
 
           <View style={styles.statCard}>
             <View style={styles.statTop}>
-              <Text style={styles.statNumber}>12</Text>
+              <Text style={styles.statNumber}>
+                {donor
+                  ? Math.max(
+                      donor.total_donations * 3,
+                      0,
+                    )
+                  : 0}
+              </Text>
+
               <Text style={styles.statMark}>+</Text>
             </View>
-            <Text style={styles.statLabel}>LIVES HELPED</Text>
+
+            <Text style={styles.statLabel}>
+              LIVES HELPED*
+            </Text>
           </View>
 
           <View style={styles.statCard}>
             <View style={styles.statTop}>
-              <Text style={styles.statNumber}>98</Text>
+              <Text style={styles.statNumber}>
+                {Math.round(
+                  donor?.reliability_score ?? 0,
+                )}
+              </Text>
+
               <Text style={styles.statMark}>%</Text>
             </View>
-            <Text style={styles.statLabel}>RELIABILITY</Text>
+
+            <Text style={styles.statLabel}>
+              RELIABILITY
+            </Text>
           </View>
         </View>
+
+        <Text style={styles.statsDisclaimer}>
+          *Estimated impact based on donations; the backend
+          currently does not provide a lives-helped count.
+        </Text>
 
         {/* Verified donor */}
         <Pressable
@@ -247,19 +554,32 @@ const toggleAvailability = async () => {
           onPress={() => router.push('/profile')}
         >
           <View style={styles.verifiedIcon}>
-            <Text style={styles.check}>✓</Text>
+            <Text style={styles.check}>
+              {donor?.is_verified ? '✓' : '?'}
+            </Text>
           </View>
 
           <View style={styles.verifiedContent}>
             <View style={styles.verifiedTitleRow}>
-              <Text style={styles.verifiedTitle}>Verified donor</Text>
+              <Text style={styles.verifiedTitle}>
+                {donor?.is_verified
+                  ? 'Verified donor'
+                  : 'Verification pending'}
+              </Text>
+
               <View style={styles.verifiedBadge}>
-                <Text style={styles.verifiedBadgeText}>TRUSTED</Text>
+                <Text style={styles.verifiedBadgeText}>
+                  {donor?.is_verified
+                    ? 'TRUSTED'
+                    : 'PENDING'}
+                </Text>
               </View>
             </View>
 
             <Text style={styles.verifiedSubtitle}>
-              Your profile is verified and ready to respond.
+              {donor?.is_verified
+                ? 'Your profile is verified and ready to respond.'
+                : 'Complete verification to build donor trust.'}
             </Text>
           </View>
 
@@ -273,7 +593,10 @@ const toggleAvailability = async () => {
           <View style={styles.navIconActive}>
             <View style={styles.homeIcon} />
           </View>
-          <Text style={styles.navTextActive}>HOME</Text>
+
+          <Text style={styles.navTextActive}>
+            HOME
+          </Text>
         </View>
 
         <Pressable
@@ -287,7 +610,10 @@ const toggleAvailability = async () => {
               <View style={styles.listLine} />
             </View>
           </View>
-          <Text style={styles.navText}>REQUESTS</Text>
+
+          <Text style={styles.navText}>
+            REQUESTS
+          </Text>
         </Pressable>
 
         <Pressable
@@ -299,7 +625,10 @@ const toggleAvailability = async () => {
               <View style={styles.historyHand} />
             </View>
           </View>
-          <Text style={styles.navText}>HISTORY</Text>
+
+          <Text style={styles.navText}>
+            HISTORY
+          </Text>
         </Pressable>
 
         <Pressable
@@ -312,7 +641,10 @@ const toggleAvailability = async () => {
               <View style={styles.profileBody} />
             </View>
           </View>
-          <Text style={styles.navText}>PROFILE</Text>
+
+          <Text style={styles.navText}>
+            PROFILE
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -531,6 +863,84 @@ const styles = StyleSheet.create({
     color: '#C62630',
   },
 
+  stateCard: {
+    padding: 22,
+    borderRadius: 23,
+    backgroundColor: '#FFFDFC',
+    borderWidth: 1,
+    borderColor: '#E2DBD6',
+    alignItems: 'center',
+  },
+
+  stateIconError: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FBECEE',
+  },
+
+  stateIconNeutral: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F0ECE8',
+  },
+
+  stateIconText: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#C62630',
+  },
+
+  stateTitle: {
+    marginTop: 12,
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#292625',
+    textAlign: 'center',
+  },
+
+  stateSubtitle: {
+    marginTop: 5,
+    maxWidth: 280,
+    fontSize: 10,
+    lineHeight: 16,
+    color: '#817A75',
+    textAlign: 'center',
+  },
+
+  retryButton: {
+    marginTop: 15,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: '#C62630',
+  },
+
+  retryText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+
+  refreshButton: {
+    marginTop: 15,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: '#FBECEE',
+  },
+
+  refreshText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#C62630',
+  },
+
   requestCard: {
     padding: 17,
     borderRadius: 23,
@@ -559,6 +969,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#FBECEE',
   },
 
+  standardBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#F0ECE8',
+  },
+
   urgentDot: {
     width: 6,
     height: 6,
@@ -567,11 +986,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#C62630',
   },
 
+  standardDot: {
+    backgroundColor: '#8A827D',
+  },
+
   urgentText: {
     fontSize: 8,
     fontWeight: '900',
     letterSpacing: 1,
     color: '#C62630',
+  },
+
+  standardText: {
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: '#756F6B',
   },
 
   distanceBadge: {
@@ -668,10 +1098,35 @@ const styles = StyleSheet.create({
     color: '#302C2A',
   },
 
+  statusValue: {
+    fontSize: 10,
+  },
+
   infoHint: {
     marginTop: 2,
     fontSize: 8,
     color: '#9A928D',
+  },
+
+  notesBox: {
+    marginTop: 13,
+    padding: 11,
+    borderRadius: 12,
+    backgroundColor: '#F6F1ED',
+  },
+
+  notesLabel: {
+    fontSize: 7,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: '#A09893',
+  },
+
+  notesText: {
+    marginTop: 4,
+    fontSize: 10,
+    lineHeight: 15,
+    color: '#5F5955',
   },
 
   respondButton: {
@@ -757,6 +1212,13 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.7,
     color: '#8A827D',
+  },
+
+  statsDisclaimer: {
+    marginTop: 7,
+    fontSize: 7,
+    lineHeight: 11,
+    color: '#A09893',
   },
 
   verifiedCard: {
