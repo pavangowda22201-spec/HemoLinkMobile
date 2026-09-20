@@ -52,7 +52,10 @@ export default function LoginScreen() {
   }
 
   async function saveDonorAndContinue(donor: Donor) {
-    await AsyncStorage.setItem('redsync_donor', JSON.stringify(donor));
+    await AsyncStorage.setItem(
+      'redsync_donor',
+      JSON.stringify(donor),
+    );
 
     await AsyncStorage.setItem(
       'redsync_availability',
@@ -63,7 +66,9 @@ export default function LoginScreen() {
   }
 
   function generateOtp() {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    return Math.floor(
+      100000 + Math.random() * 900000,
+    ).toString();
   }
 
   function resetOtpFlow() {
@@ -84,31 +89,21 @@ export default function LoginScreen() {
     }
 
     if (mode === 'register' && !name.trim()) {
-      Alert.alert('Name required', 'Please enter your name first.');
+      Alert.alert(
+        'Name required',
+        'Please enter your name first.',
+      );
       return;
     }
 
-    try {
-      setLoading(true);
+    setLoading(true);
 
+    try {
       const generatedOtp = generateOtp();
 
       setDemoOtp(generatedOtp);
       setOtp('');
       setOtpSent(true);
-
-      /*
-       * DEMO OTP
-       *
-       * The current RedSync backend does not have an SMS/OTP service.
-       * Therefore this generates a local OTP for the presentation flow.
-       */
-      setTimeout(() => {
-        Alert.alert(
-          'RedSync Demo OTP',
-          `Your demo verification code is:\n\n${generatedOtp}`,
-        );
-      }, 250);
     } finally {
       setLoading(false);
     }
@@ -120,7 +115,7 @@ export default function LoginScreen() {
     if (otp.length !== 6) {
       Alert.alert(
         'Invalid OTP',
-        'Please enter the 6-digit verification code.',
+        'Please enter the 6-digit verification code shown on the screen.',
       );
       return;
     }
@@ -128,17 +123,17 @@ export default function LoginScreen() {
     if (otp !== demoOtp) {
       Alert.alert(
         'Incorrect OTP',
-        'The verification code is incorrect. Please try again.',
+        'The verification code is incorrect. Please check the DEMO OTP shown above.',
       );
       return;
     }
 
-    try {
-      setLoading(true);
+    setLoading(true);
 
-      const response = await apiGet<Donor[] | { value: Donor[] }>(
-        '/donors/',
-      );
+    try {
+      const response = await apiGet<
+        Donor[] | { value: Donor[] }
+      >('/donors/');
 
       const donors = Array.isArray(response)
         ? response
@@ -147,7 +142,8 @@ export default function LoginScreen() {
           : [];
 
       const existing = donors.find(
-        (item) => normalizePhone(item.phone) === cleanPhone,
+        (item) =>
+          normalizePhone(item.phone) === cleanPhone,
       );
 
       if (existing) {
@@ -163,23 +159,23 @@ export default function LoginScreen() {
         return;
       }
 
-      /*
-       * No donor exists.
-       *
-       * For the demo, create the donor automatically after
-       * successful OTP verification.
-       */
-      const created = await apiPost<Donor>('/donors/', {
-        name: name.trim() || 'RedSync Donor',
-        phone: cleanPhone,
-        blood_group: bloodGroup || 'A-',
-        latitude: 12.9716,
-        longitude: 77.5946,
-      });
+      const created = await apiPost<Donor>(
+        '/donors/',
+        {
+          name: name.trim() || 'RedSync Donor',
+          phone: cleanPhone,
+          blood_group: bloodGroup || 'A-',
+          latitude: 12.9716,
+          longitude: 77.5946,
+        },
+      );
 
       await saveDonorAndContinue(created);
     } catch (error) {
-      console.error('OTP verification/login error:', error);
+      console.error(
+        'OTP verification/login error:',
+        error,
+      );
 
       Alert.alert(
         'Connection problem',
@@ -208,27 +204,33 @@ export default function LoginScreen() {
 
       <KeyboardAvoidingView
         style={styles.keyboard}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
+        }
       >
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Brand */}
+          {/* BRAND */}
           <View style={styles.brandBlock}>
             <View style={styles.logoCircle}>
               <Text style={styles.logoPlus}>+</Text>
             </View>
 
-            <Text style={styles.brand}>REDSYNC</Text>
+            <Text style={styles.brand}>
+              REDSYNC
+            </Text>
 
             <Text style={styles.tagline}>
               BLOOD RESPONSE NETWORK
             </Text>
           </View>
 
-          {/* Heading */}
+          {/* HEADING */}
           <View style={styles.headingBlock}>
             <Text style={styles.heading}>
               {otpSent
@@ -240,28 +242,32 @@ export default function LoginScreen() {
 
             <Text style={styles.subheading}>
               {otpSent
-                ? `Enter the 6-digit code sent to +91 ${normalizePhone(phone)}`
+                ? `Enter the 6-digit demo code shown below for +91 ${normalizePhone(phone)}`
                 : mode === 'login'
                   ? 'Respond when someone needs you.'
                   : 'Become a donor and help someone when it matters.'}
             </Text>
           </View>
 
-          {/* Mode switch */}
+          {/* MODE SWITCH */}
           {!otpSent && (
             <View style={styles.switchContainer}>
               <TouchableOpacity
                 style={[
                   styles.switchButton,
-                  mode === 'login' && styles.switchButtonActive,
+                  mode === 'login' &&
+                    styles.switchButtonActive,
                 ]}
-                onPress={() => switchMode('login')}
+                onPress={() =>
+                  switchMode('login')
+                }
                 activeOpacity={0.8}
               >
                 <Text
                   style={[
                     styles.switchText,
-                    mode === 'login' && styles.switchTextActive,
+                    mode === 'login' &&
+                      styles.switchTextActive,
                   ]}
                 >
                   LOGIN
@@ -271,15 +277,19 @@ export default function LoginScreen() {
               <TouchableOpacity
                 style={[
                   styles.switchButton,
-                  mode === 'register' && styles.switchButtonActive,
+                  mode === 'register' &&
+                    styles.switchButtonActive,
                 ]}
-                onPress={() => switchMode('register')}
+                onPress={() =>
+                  switchMode('register')
+                }
                 activeOpacity={0.8}
               >
                 <Text
                   style={[
                     styles.switchText,
-                    mode === 'register' && styles.switchTextActive,
+                    mode === 'register' &&
+                      styles.switchTextActive,
                   ]}
                 >
                   REGISTER
@@ -288,32 +298,39 @@ export default function LoginScreen() {
             </View>
           )}
 
-          {/* Form */}
+          {/* FORM */}
           <View style={styles.form}>
-            {!otpSent && mode === 'register' && (
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>FULL NAME</Text>
+            {!otpSent &&
+              mode === 'register' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>
+                    FULL NAME
+                  </Text>
 
-                <TextInput
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Your name"
-                  placeholderTextColor="#AAA2A0"
-                  style={styles.input}
-                  autoCapitalize="words"
-                />
-              </View>
-            )}
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Your name"
+                    placeholderTextColor="#AAA2A0"
+                    style={styles.input}
+                    autoCapitalize="words"
+                  />
+                </View>
+              )}
 
             {!otpSent && (
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>MOBILE NUMBER</Text>
+                <Text style={styles.label}>
+                  MOBILE NUMBER
+                </Text>
 
                 <TextInput
                   value={phone}
                   onChangeText={(value) =>
                     setPhone(
-                      value.replace(/\D/g, '').slice(0, 10),
+                      value
+                        .replace(/\D/g, '')
+                        .slice(0, 10),
                     )
                   }
                   placeholder="10-digit mobile number"
@@ -325,54 +342,111 @@ export default function LoginScreen() {
               </View>
             )}
 
-            {!otpSent && mode === 'register' && (
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>BLOOD GROUP</Text>
+            {!otpSent &&
+              mode === 'register' && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>
+                    BLOOD GROUP
+                  </Text>
 
-                <View style={styles.bloodGrid}>
-                  {[
-                    'A+',
-                    'A-',
-                    'B+',
-                    'B-',
-                    'O+',
-                    'O-',
-                    'AB+',
-                    'AB-',
-                  ].map((group) => (
-                    <TouchableOpacity
-                      key={group}
-                      style={[
-                        styles.bloodOption,
-                        bloodGroup === group &&
-                          styles.bloodOptionActive,
-                      ]}
-                      onPress={() => setBloodGroup(group)}
-                      activeOpacity={0.8}
-                    >
-                      <Text
+                  <View style={styles.bloodGrid}>
+                    {[
+                      'A+',
+                      'A-',
+                      'B+',
+                      'B-',
+                      'O+',
+                      'O-',
+                      'AB+',
+                      'AB-',
+                    ].map((group) => (
+                      <TouchableOpacity
+                        key={group}
                         style={[
-                          styles.bloodOptionText,
+                          styles.bloodOption,
                           bloodGroup === group &&
-                            styles.bloodOptionTextActive,
+                            styles.bloodOptionActive,
                         ]}
+                        onPress={() =>
+                          setBloodGroup(group)
+                        }
+                        activeOpacity={0.8}
                       >
-                        {group}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Text
+                          style={[
+                            styles.bloodOptionText,
+                            bloodGroup === group &&
+                              styles.bloodOptionTextActive,
+                          ]}
+                        >
+                          {group}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
                 </View>
-              </View>
-            )}
+              )}
 
             {otpSent && (
               <View style={styles.otpSection}>
-                <Text style={styles.label}>VERIFICATION CODE</Text>
+                {/* DEMO OTP DISPLAY */}
+                <View style={styles.demoOtpCard}>
+                  <View style={styles.demoOtpHeader}>
+                    <View
+                      style={styles.demoOtpIcon}
+                    >
+                      <Text
+                        style={
+                          styles.demoOtpIconText
+                        }
+                      >
+                        ✓
+                      </Text>
+                    </View>
+
+                    <View>
+                      <Text
+                        style={
+                          styles.demoOtpLabel
+                        }
+                      >
+                        DEMO OTP
+                      </Text>
+
+                      <Text
+                        style={
+                          styles.demoOtpHint
+                        }
+                      >
+                        Use this code to continue
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.demoOtpNumber}>
+                    {demoOtp}
+                  </Text>
+
+                  <Text
+                    style={styles.demoOtpFooter}
+                  >
+                    No SMS is required for this
+                    presentation build.
+                  </Text>
+                </View>
+
+                <Text style={styles.label}>
+                  ENTER VERIFICATION CODE
+                </Text>
 
                 <TextInput
                   value={otp}
                   onChangeText={(value) =>
-                    setOtp(value.replace(/\D/g, '').slice(0, 6))
+                    setOtp(
+                      value
+                        .replace(/\D/g, '')
+                        .slice(0, 6),
+                    )
                   }
                   placeholder="000000"
                   placeholderTextColor="#AAA2A0"
@@ -386,14 +460,24 @@ export default function LoginScreen() {
                 <View style={styles.otpInfoCard}>
                   <View style={styles.otpInfoDot} />
 
-                  <View style={styles.otpInfoTextBlock}>
-                    <Text style={styles.otpInfoTitle}>
+                  <View
+                    style={
+                      styles.otpInfoTextBlock
+                    }
+                  >
+                    <Text
+                      style={styles.otpInfoTitle}
+                    >
                       DEMO VERIFICATION
                     </Text>
 
-                    <Text style={styles.otpInfoText}>
-                      This presentation build uses a local OTP because
-                      SMS verification is not connected to the backend yet.
+                    <Text
+                      style={styles.otpInfoText}
+                    >
+                      RedSync currently uses a
+                      local verification code for
+                      the demo. Real SMS OTP can be
+                      connected later.
                     </Text>
                   </View>
                 </View>
@@ -401,13 +485,16 @@ export default function LoginScreen() {
             )}
           </View>
 
-          {/* Submit */}
+          {/* SUBMIT */}
           <TouchableOpacity
             style={[
               styles.submitButton,
-              loading && styles.submitButtonDisabled,
+              loading &&
+                styles.submitButtonDisabled,
             ]}
-            onPress={otpSent ? verifyOtp : sendOtp}
+            onPress={
+              otpSent ? verifyOtp : sendOtp
+            }
             disabled={loading}
             activeOpacity={0.85}
           >
@@ -418,15 +505,17 @@ export default function LoginScreen() {
                 <Text style={styles.submitText}>
                   {otpSent
                     ? 'VERIFY & ENTER REDSYNC'
-                    : 'SEND OTP'}
+                    : 'GENERATE DEMO OTP'}
                 </Text>
 
-                <Text style={styles.arrow}>→</Text>
+                <Text style={styles.arrow}>
+                  →
+                </Text>
               </>
             )}
           </TouchableOpacity>
 
-          {/* OTP controls */}
+          {/* OTP CONTROLS */}
           {otpSent && !loading && (
             <View style={styles.otpActions}>
               <TouchableOpacity
@@ -434,7 +523,7 @@ export default function LoginScreen() {
                 activeOpacity={0.7}
               >
                 <Text style={styles.resendText}>
-                  RESEND OTP
+                  GENERATE NEW OTP
                 </Text>
               </TouchableOpacity>
 
@@ -442,25 +531,32 @@ export default function LoginScreen() {
                 onPress={resetOtpFlow}
                 activeOpacity={0.7}
               >
-                <Text style={styles.changeNumberText}>
+                <Text
+                  style={
+                    styles.changeNumberText
+                  }
+                >
                   CHANGE NUMBER
                 </Text>
               </TouchableOpacity>
             </View>
           )}
 
-          {/* Network card */}
+          {/* NETWORK */}
           <View style={styles.networkCard}>
             <View style={styles.networkDot} />
 
-            <View style={styles.networkTextBlock}>
+            <View
+              style={styles.networkTextBlock}
+            >
               <Text style={styles.networkTitle}>
                 REDSYNC NETWORK ONLINE
               </Text>
 
               <Text style={styles.networkText}>
-                Emergency donor matching is connected to the live
-                response service.
+                Emergency donor matching is
+                connected to the live response
+                service.
               </Text>
             </View>
           </View>
@@ -606,6 +702,65 @@ const styles = StyleSheet.create({
 
   otpSection: {
     marginTop: 2,
+  },
+
+  demoOtpCard: {
+    backgroundColor: '#9B1C31',
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 18,
+    elevation: 4,
+  },
+
+  demoOtpHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  demoOtpIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+
+  demoOtpIconText: {
+    color: '#9B1C31',
+    fontSize: 17,
+    fontWeight: '900',
+  },
+
+  demoOtpLabel: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.5,
+  },
+
+  demoOtpHint: {
+    color: '#F4D9DD',
+    fontSize: 9,
+    marginTop: 2,
+  },
+
+  demoOtpNumber: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    fontWeight: '900',
+    letterSpacing: 9,
+    textAlign: 'center',
+    marginTop: 15,
+    marginLeft: 8,
+  },
+
+  demoOtpFooter: {
+    color: '#F4D9DD',
+    fontSize: 9,
+    textAlign: 'center',
+    marginTop: 10,
   },
 
   otpInput: {

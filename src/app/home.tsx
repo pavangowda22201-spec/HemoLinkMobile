@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
+    Animated,
+    Easing,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -49,9 +51,68 @@ export default function HomeScreen() {
   const [loadingRequest, setLoadingRequest] = useState(true);
   const [requestError, setRequestError] = useState(false);
 
+  const hemoBotX = useRef(new Animated.Value(0)).current;
+  const hemoBotBounce = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
     loadHomeData();
   }, []);
+
+  useEffect(() => {
+    const walkAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(hemoBotX, {
+          toValue: 1,
+          duration: 4500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.delay(700),
+        Animated.timing(hemoBotX, {
+          toValue: 0,
+          duration: 4500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.delay(700),
+      ]),
+    );
+
+    const bounceAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(hemoBotBounce, {
+          toValue: 1,
+          duration: 500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(hemoBotBounce, {
+          toValue: 0,
+          duration: 500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+
+    walkAnimation.start();
+    bounceAnimation.start();
+
+    return () => {
+      walkAnimation.stop();
+      bounceAnimation.stop();
+    };
+  }, [hemoBotX, hemoBotBounce]);
+
+  const hemoBotTranslateX = hemoBotX.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 235],
+  });
+
+  const hemoBotTranslateY = hemoBotBounce.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -5],
+  });
 
   const loadHomeData = async () => {
     try {
@@ -647,6 +708,48 @@ export default function HomeScreen() {
           </Text>
         </Pressable>
       </View>
+
+      {/* HemoBot floating assistant */}
+      <Animated.View
+        style={[
+          styles.hemoBotContainer,
+          {
+            transform: [
+              { translateX: hemoBotTranslateX },
+              { translateY: hemoBotTranslateY },
+            ],
+          },
+        ]}
+      >
+        <Pressable
+          onPress={() => router.push('/hemobot')}
+          style={({ pressed }) => [
+            styles.hemoBotButton,
+            pressed && styles.hemoBotPressed,
+          ]}
+        >
+          <View style={styles.hemoBotAntenna}>
+            <View style={styles.hemoBotAntennaDot} />
+          </View>
+
+          <View style={styles.hemoBotHead}>
+            <View style={styles.hemoBotFace}>
+              <View style={styles.hemoBotEye} />
+              <View style={styles.hemoBotEye} />
+            </View>
+          </View>
+
+          <View style={styles.hemoBotBody}>
+            <View style={styles.hemoBotDrop} />
+          </View>
+        </Pressable>
+
+        <View style={styles.hemoBotBubble}>
+          <Text style={styles.hemoBotBubbleText}>
+            Need help?
+          </Text>
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -1408,5 +1511,118 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.88,
     transform: [{ scale: 0.99 }],
+  },
+
+  hemoBotContainer: {
+    position: 'absolute',
+    left: 18,
+    bottom: 88,
+    width: 72,
+    height: 88,
+    alignItems: 'center',
+    zIndex: 20,
+  },
+
+  hemoBotButton: {
+    width: 52,
+    height: 58,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+
+  hemoBotPressed: {
+    transform: [{ scale: 0.92 }],
+  },
+
+  hemoBotAntenna: {
+    position: 'absolute',
+    top: 0,
+    width: 3,
+    height: 11,
+    backgroundColor: '#9B1C2E',
+    alignItems: 'center',
+  },
+
+  hemoBotAntennaDot: {
+    position: 'absolute',
+    top: -4,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#C62630',
+  },
+
+  hemoBotHead: {
+    width: 42,
+    height: 31,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#DED6D1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#342B28',
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+
+  hemoBotFace: {
+    width: 29,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#21191A',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+
+  hemoBotEye: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#FFFFFF',
+  },
+
+  hemoBotBody: {
+    width: 34,
+    height: 25,
+    marginTop: 2,
+    borderRadius: 9,
+    backgroundColor: '#C62630',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  hemoBotDrop: {
+    width: 10,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#FFFFFF',
+    transform: [{ rotate: '45deg' }],
+  },
+
+  hemoBotBubble: {
+    position: 'absolute',
+    top: -2,
+    left: 35,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5DFDA',
+    shadowColor: '#342B28',
+    shadowOpacity: 0.08,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+
+  hemoBotBubbleText: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#9B1C2E',
   },
 });
