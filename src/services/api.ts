@@ -1,5 +1,4 @@
-const API_BASE_URL = 'http://192.168.1.4:8000';
-
+const API_BASE_URL = 'https://hemolink-api-tm3c.onrender.com';
 export async function apiGet<T>(endpoint: string): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${endpoint}`);
 
@@ -12,7 +11,7 @@ export async function apiGet<T>(endpoint: string): Promise<T> {
 
 export async function apiPost<T>(
   endpoint: string,
-  body: unknown
+  body: unknown,
 ): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: 'POST',
@@ -31,7 +30,7 @@ export async function apiPost<T>(
 
 export async function apiPut<T>(
   endpoint: string,
-  body: unknown
+  body: unknown,
 ): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: 'PUT',

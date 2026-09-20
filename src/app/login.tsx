@@ -1,373 +1,656 @@
-
-import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+    ActivityIndicator,
+    Alert,
     KeyboardAvoidingView,
     Platform,
-    Pressable,
+    SafeAreaView,
+    ScrollView,
+    StatusBar,
     StyleSheet,
     Text,
     TextInput,
+    TouchableOpacity,
     View,
 } from 'react-native';
+import { apiGet, apiPost } from '../services/api';
+
+type Donor = {
+  id: string;
+  name: string;
+  phone: string;
+  blood_group: string;
+  is_available: boolean;
+  is_verified: boolean;
+  is_suspended: boolean;
+  reliability_score: number;
+  total_donations: number;
+  total_no_shows: number;
+  cooldown_until: string | null;
+};
+
+type Mode = 'login' | 'register';
 
 export default function LoginScreen() {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const router = useRouter();
+
+  const [mode, setMode] = useState<Mode>('login');
+  const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [bloodGroup, setBloodGroup] = useState('A-');
+  const [loading, setLoading] = useState(false);
 
-  const isRegister = mode === 'register';
+  async function saveDonorAndContinue(donor: Donor) {
+    await AsyncStorage.setItem('redsync_donor', JSON.stringify(donor));
+
+    await AsyncStorage.setItem(
+      'redsync_availability',
+      donor.is_available ? 'true' : 'false',
+    );
+
+    router.replace('/home');
+  }
+
+  function normalizePhone(value: string) {
+    return value.replace(/\D/g, '').slice(-10);
+  }
+
+  async function handleLogin() {
+    const cleanPhone = normalizePhone(phone);
+
+    if (cleanPhone.length !== 10) {
+      Alert.alert(
+        'Enter a valid number',
+        'Please enter a 10-digit mobile number.',
+      );
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const response = await apiGet<Donor[] | { value: Donor[] }>(
+        '/donors/',
+      );
+
+      const donors = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.value)
+          ? response.value
+          : [];
+
+      const donor = donors.find(
+        (item) => normalizePhone(item.phone) === cleanPhone,
+      );
+
+      if (donor) {
+        if (donor.is_suspended) {
+          Alert.alert(
+            'Account unavailable',
+            'This donor account is currently suspended.',
+          );
+          return;
+        }
+
+        await saveDonorAndContinue(donor);
+        return;
+      }
+
+      /*
+       * No donor exists for this number.
+       *
+       * For the presentation/demo, automatically create the donor
+       * instead of forcing the user through a separate registration
+       * screen.
+       */
+      const created = await apiPost<Donor>('/donors/', {
+        name: name.trim() || 'RedSync Donor',
+        phone: cleanPhone,
+        blood_group: bloodGroup || 'A-',
+        latitude: 12.9716,
+        longitude: 77.5946,
+      });
+
+      await saveDonorAndContinue(created);
+    } catch (error) {
+      console.error('Login error:', error);
+
+      Alert.alert(
+        'Connection problem',
+        'RedSync could not reach the server. Please check your internet connection and try again.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRegister() {
+    const cleanPhone = normalizePhone(phone);
+    const cleanName = name.trim();
+
+    if (!cleanName) {
+      Alert.alert('Name required', 'Please enter your name.');
+      return;
+    }
+
+    if (cleanPhone.length !== 10) {
+      Alert.alert(
+        'Enter a valid number',
+        'Please enter a 10-digit mobile number.',
+      );
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const response = await apiGet<Donor[] | { value: Donor[] }>(
+        '/donors/',
+      );
+
+      const donors = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.value)
+          ? response.value
+          : [];
+
+      const existing = donors.find(
+        (item) => normalizePhone(item.phone) === cleanPhone,
+      );
+
+      if (existing) {
+        Alert.alert(
+          'Number already registered',
+          'This number already has a RedSync donor account. Please use Login.',
+        );
+        return;
+      }
+
+      const created = await apiPost<Donor>('/donors/', {
+        name: cleanName,
+        phone: cleanPhone,
+        blood_group: bloodGroup || 'A-',
+        latitude: 12.9716,
+        longitude: 77.5946,
+      });
+
+      await saveDonorAndContinue(created);
+    } catch (error) {
+      console.error('Registration error:', error);
+
+      Alert.alert(
+        'Registration failed',
+        'RedSync could not create the donor account. Please try again.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function submit() {
+    if (mode === 'login') {
+      handleLogin();
+    } else {
+      handleRegister();
+    }
+  }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <View style={styles.backgroundGlow} />
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar
+        barStyle="dark-content"
+        backgroundColor="#F8F5F0"
+      />
 
-      <View style={styles.content}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backArrow}>‹</Text>
-        </Pressable>
+      <KeyboardAvoidingView
+        style={styles.keyboard}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Brand */}
+          <View style={styles.brandBlock}>
+            <View style={styles.logoCircle}>
+              <Text style={styles.logoPlus}>+</Text>
+            </View>
 
-        <View style={styles.logo}>
-          <View style={styles.drop} />
-        </View>
-
-        <Text style={styles.brand}>REDSYNC</Text>
-
-        <Text style={styles.title}>
-          {isRegister ? 'Become a donor.' : 'Welcome back.'}
-        </Text>
-
-        <Text style={styles.subtitle}>
-          {isRegister
-            ? 'Create your donor profile and be ready when someone needs help.'
-            : 'Sign in to continue to your donor account.'}
-        </Text>
-
-        <View style={styles.tabs}>
-          <Pressable
-            onPress={() => setMode('login')}
-            style={[styles.tab, !isRegister && styles.activeTab]}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                !isRegister && styles.activeTabText,
-              ]}
-            >
-              LOGIN
+            <Text style={styles.brand}>REDSYNC</Text>
+            <Text style={styles.tagline}>
+              BLOOD RESPONSE NETWORK
             </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setMode('register')}
-            style={[styles.tab, isRegister && styles.activeTab]}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                isRegister && styles.activeTabText,
-              ]}
-            >
-              REGISTER
-            </Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.form}>
-          <Text style={styles.label}>MOBILE NUMBER</Text>
-
-          <View style={styles.phoneInput}>
-            <Text style={styles.country}>+91</Text>
-
-            <View style={styles.divider} />
-
-            <TextInput
-              style={styles.phoneField}
-              placeholder="Enter mobile number"
-              placeholderTextColor="#9A9693"
-              keyboardType="phone-pad"
-              maxLength={10}
-              value={phone}
-              onChangeText={setPhone}
-            />
           </View>
 
-          <Text style={styles.label}>PASSWORD</Text>
-
-          <TextInput
-            style={styles.input}
-            placeholder={
-              isRegister ? 'Create a password' : 'Enter your password'
-            }
-            placeholderTextColor="#9A9693"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
-
-          {isRegister && (
-            <Text style={styles.helper}>
-              Use at least 8 characters.
+          {/* Heading */}
+          <View style={styles.headingBlock}>
+            <Text style={styles.heading}>
+              {mode === 'login'
+                ? 'Welcome back.'
+                : 'Join the network.'}
             </Text>
-          )}
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.button,
-              pressed && styles.buttonPressed,
+            <Text style={styles.subheading}>
+              {mode === 'login'
+                ? 'Respond when someone needs you.'
+                : 'Become a donor and help someone when it matters.'}
+            </Text>
+          </View>
+
+          {/* Mode switch */}
+          <View style={styles.switchContainer}>
+            <TouchableOpacity
+              style={[
+                styles.switchButton,
+                mode === 'login' && styles.switchButtonActive,
+              ]}
+              onPress={() => setMode('login')}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.switchText,
+                  mode === 'login' && styles.switchTextActive,
+                ]}
+              >
+                LOGIN
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.switchButton,
+                mode === 'register' && styles.switchButtonActive,
+              ]}
+              onPress={() => setMode('register')}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.switchText,
+                  mode === 'register' && styles.switchTextActive,
+                ]}
+              >
+                REGISTER
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Form */}
+          <View style={styles.form}>
+            {mode === 'register' && (
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>FULL NAME</Text>
+
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Your name"
+                  placeholderTextColor="#AAA2A0"
+                  style={styles.input}
+                  autoCapitalize="words"
+                />
+              </View>
+            )}
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>MOBILE NUMBER</Text>
+
+              <TextInput
+                value={phone}
+                onChangeText={(value) =>
+                  setPhone(value.replace(/\D/g, '').slice(0, 10))
+                }
+                placeholder="10-digit mobile number"
+                placeholderTextColor="#AAA2A0"
+                keyboardType="phone-pad"
+                style={styles.input}
+                maxLength={10}
+              />
+            </View>
+
+            {mode === 'register' && (
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>BLOOD GROUP</Text>
+
+                <View style={styles.bloodGrid}>
+                  {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map(
+                    (group) => (
+                      <TouchableOpacity
+                        key={group}
+                        style={[
+                          styles.bloodOption,
+                          bloodGroup === group &&
+                            styles.bloodOptionActive,
+                        ]}
+                        onPress={() => setBloodGroup(group)}
+                        activeOpacity={0.8}
+                      >
+                        <Text
+                          style={[
+                            styles.bloodOptionText,
+                            bloodGroup === group &&
+                              styles.bloodOptionTextActive,
+                          ]}
+                        >
+                          {group}
+                        </Text>
+                      </TouchableOpacity>
+                    ),
+                  )}
+                </View>
+              </View>
+            )}
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>PASSWORD</Text>
+
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter password"
+                placeholderTextColor="#AAA2A0"
+                secureTextEntry
+                style={styles.input}
+              />
+
+              <Text style={styles.helperText}>
+                Demo authentication is handled locally; your password is
+                not sent to the current backend.
+              </Text>
+            </View>
+          </View>
+
+          {/* Submit */}
+          <TouchableOpacity
+            style={[
+              styles.submitButton,
+              loading && styles.submitButtonDisabled,
             ]}
-            onPress={() => router.push('/home')}
+            onPress={submit}
+            disabled={loading}
+            activeOpacity={0.85}
           >
-            <Text style={styles.buttonText}>
-              {isRegister ? 'CREATE DONOR ACCOUNT' : 'SIGN IN'}
-            </Text>
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <>
+                <Text style={styles.submitText}>
+                  {mode === 'login'
+                    ? 'ENTER REDSYNC'
+                    : 'CREATE DONOR ACCOUNT'}
+                </Text>
 
-            <Text style={styles.arrow}>→</Text>
-          </Pressable>
+                <Text style={styles.arrow}>→</Text>
+              </>
+            )}
+          </TouchableOpacity>
 
-          {!isRegister && (
-            <Pressable style={styles.forgot}>
-              <Text style={styles.forgotText}>Forgot password?</Text>
-            </Pressable>
-          )}
-        </View>
-      </View>
+          {/* Demo note */}
+          <View style={styles.networkCard}>
+            <View style={styles.networkDot} />
 
-      <Text style={styles.footer}>
-        REDSYNC • SECURE DONOR ACCESS
-      </Text>
-    </KeyboardAvoidingView>
+            <View style={styles.networkTextBlock}>
+              <Text style={styles.networkTitle}>
+                REDSYNC NETWORK ONLINE
+              </Text>
+
+              <Text style={styles.networkText}>
+                Emergency donor matching is connected to the live response
+                service.
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.footer}>
+            Every donor can make a difference.
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: '#F8F5F1',
+    backgroundColor: '#F8F5F0',
   },
 
-  backgroundGlow: {
-    position: 'absolute',
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: 'rgba(198, 38, 48, 0.055)',
-    top: -125,
-    right: -85,
+  keyboard: {
+    flex: 1,
   },
 
   content: {
-    flex: 1,
     paddingHorizontal: 24,
-    paddingTop: 24,
+    paddingTop: 28,
+    paddingBottom: 40,
   },
 
-  backButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  brandBlock: {
+    alignItems: 'center',
+    marginBottom: 34,
+  },
+
+  logoCircle: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#9B1C31',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFDFC',
-    borderWidth: 1,
-    borderColor: '#E8E1DC',
+    marginBottom: 13,
+    elevation: 4,
   },
 
-  backArrow: {
-    marginTop: -3,
-    fontSize: 31,
+  logoPlus: {
+    color: '#FFFFFF',
+    fontSize: 34,
     fontWeight: '300',
-    color: '#292625',
-  },
-
-  logo: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    marginTop: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFDFC',
-    borderWidth: 1,
-    borderColor: '#E8E1DC',
-  },
-
-  drop: {
-    width: 19,
-    height: 25,
-    borderRadius: 14,
-    backgroundColor: '#C62630',
-    transform: [{ rotate: '45deg' }],
   },
 
   brand: {
-    marginTop: 13,
-    fontSize: 15,
+    color: '#9B1C31',
+    fontSize: 22,
     fontWeight: '900',
-    letterSpacing: 3,
-    color: '#77706C',
+    letterSpacing: 4,
   },
 
-  title: {
-    marginTop: 28,
+  tagline: {
+    color: '#8B8180',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 2,
+    marginTop: 5,
+  },
+
+  headingBlock: {
+    marginBottom: 23,
+  },
+
+  heading: {
+    color: '#241F20',
     fontSize: 31,
     lineHeight: 37,
-    fontWeight: '800',
-    color: '#211F1E',
+    fontWeight: '900',
+    marginBottom: 8,
   },
 
-  subtitle: {
-    marginTop: 10,
-    maxWidth: 340,
+  subheading: {
+    color: '#777071',
     fontSize: 14,
     lineHeight: 21,
-    color: '#756F6B',
   },
 
-  tabs: {
+  switchContainer: {
     flexDirection: 'row',
-    marginTop: 27,
-    padding: 4,
+    backgroundColor: '#EEEAE5',
     borderRadius: 15,
-    backgroundColor: '#EEE9E5',
-    borderWidth: 1,
-    borderColor: '#E2DCD7',
+    padding: 4,
+    marginBottom: 25,
   },
 
-  tab: {
+  switchButton: {
     flex: 1,
-    height: 44,
-    borderRadius: 11,
+    height: 43,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  activeTab: {
-    backgroundColor: '#C62630',
+  switchButtonActive: {
+    backgroundColor: '#FFFFFF',
+    elevation: 2,
   },
 
-  tabText: {
+  switchText: {
+    color: '#938A8B',
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-    color: '#8C8581',
+    fontWeight: '900',
+    letterSpacing: 1,
   },
 
-  activeTabText: {
-    color: '#FFFFFF',
+  switchTextActive: {
+    color: '#9B1C31',
   },
 
   form: {
-    marginTop: 24,
+    marginBottom: 18,
+  },
+
+  inputGroup: {
+    marginBottom: 18,
   },
 
   label: {
-    marginBottom: 8,
+    color: '#665E5F',
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.3,
-    color: '#716A66',
-  },
-
-  phoneInput: {
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 15,
-    marginBottom: 19,
-    borderRadius: 15,
-    backgroundColor: '#FFFDFC',
-    borderWidth: 1,
-    borderColor: '#DED7D2',
-  },
-
-  country: {
-    marginRight: 12,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#373331',
-  },
-
-  divider: {
-    width: 1,
-    height: 22,
-    marginRight: 12,
-    backgroundColor: '#DED7D2',
-  },
-
-  phoneField: {
-    flex: 1,
-    height: '100%',
-    fontSize: 14,
-    color: '#242120',
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    marginBottom: 8,
   },
 
   input: {
-    height: 56,
-    paddingHorizontal: 15,
+    height: 54,
+    backgroundColor: '#FFFFFF',
     borderRadius: 15,
-    fontSize: 14,
-    color: '#242120',
-    backgroundColor: '#FFFDFC',
+    paddingHorizontal: 16,
+    fontSize: 15,
+    color: '#241F20',
     borderWidth: 1,
-    borderColor: '#DED7D2',
+    borderColor: '#E8E2DD',
   },
 
-  helper: {
-    marginTop: 8,
-    fontSize: 11,
-    color: '#8A827D',
+  helperText: {
+    color: '#958D8C',
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 7,
   },
 
-  button: {
-    height: 57,
-    marginTop: 24,
-    paddingHorizontal: 19,
-    borderRadius: 17,
+  bloodGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+
+  bloodOption: {
+    width: '23%',
+    minHeight: 43,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E8E2DD',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  bloodOptionActive: {
+    backgroundColor: '#9B1C31',
+    borderColor: '#9B1C31',
+  },
+
+  bloodOptionText: {
+    color: '#6D6565',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+
+  bloodOptionTextActive: {
+    color: '#FFFFFF',
+  },
+
+  submitButton: {
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: '#9B1C31',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#C62630',
+    elevation: 4,
   },
 
-  buttonPressed: {
-    opacity: 0.82,
+  submitButtonDisabled: {
+    opacity: 0.7,
   },
 
-  buttonText: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.25,
+  submitText: {
     color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1.1,
   },
 
   arrow: {
-    position: 'absolute',
-    right: 19,
-    fontSize: 24,
     color: '#FFFFFF',
+    fontSize: 23,
+    marginLeft: 12,
+    marginTop: -2,
   },
 
-  forgot: {
-    alignItems: 'center',
+  networkCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F0ECE7',
+    borderRadius: 17,
+    padding: 14,
     marginTop: 17,
   },
 
-  forgotText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#C62630',
+  networkDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#4E8A58',
+    marginTop: 5,
+    marginRight: 10,
+  },
+
+  networkTextBlock: {
+    flex: 1,
+  },
+
+  networkTitle: {
+    color: '#4E8A58',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1,
+    marginBottom: 4,
+  },
+
+  networkText: {
+    color: '#7D7473',
+    fontSize: 10,
+    lineHeight: 15,
   },
 
   footer: {
-    paddingBottom: 25,
     textAlign: 'center',
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 1.8,
-    color: '#A39B96',
+    color: '#9A9190',
+    fontSize: 11,
+    marginTop: 19,
   },
 });

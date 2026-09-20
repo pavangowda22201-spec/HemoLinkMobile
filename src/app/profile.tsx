@@ -2,28 +2,102 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+type Donor = {
+  id: string;
+  name: string;
+  phone: string;
+  blood_group: string;
+  is_available: boolean;
+  is_verified: boolean;
+  is_suspended: boolean;
+  reliability_score: number;
+  total_donations: number;
+  total_no_shows: number;
+  cooldown_until: string | null;
+};
+
+type ProfileData = {
+  name: string;
+  email: string;
+  phone: string;
+  age: string;
+  gender: string;
+  location: string;
+  bloodGroup: string;
+  isAvailable: boolean;
+  isVerified: boolean;
+  reliabilityScore: number;
+  totalDonations: number;
+};
+
 export default function ProfileScreen() {
-  const [profile, setProfile] = useState({
+  const [profile, setProfile] = useState<ProfileData>({
     name: 'Pavan Gowda',
     email: 'pavan@example.com',
     phone: '+91 98765 43210',
     age: '24',
     gender: 'Male',
     location: 'Bengaluru',
+    bloodGroup: 'O+',
+    isAvailable: true,
+    isVerified: false,
+    reliabilityScore: 96,
+    totalDonations: 0,
   });
 
   useEffect(() => {
     const loadProfile = async () => {
-      const savedProfile = await AsyncStorage.getItem('redsync_profile');
+      try {
+        const savedDonor = await AsyncStorage.getItem('redsync_donor');
 
-      if (savedProfile) {
-        setProfile(JSON.parse(savedProfile));
+        if (savedDonor) {
+          const donor: Donor = JSON.parse(savedDonor);
+
+          setProfile((current) => ({
+            ...current,
+            name: donor.name || current.name,
+            phone: donor.phone
+              ? `+91 ${donor.phone.replace(/^(\d{5})(\d{5})$/, '$1 $2')}`
+              : current.phone,
+            bloodGroup: donor.blood_group || current.bloodGroup,
+            isAvailable: donor.is_available,
+            isVerified: donor.is_verified,
+            reliabilityScore: Math.round(donor.reliability_score),
+            totalDonations: donor.total_donations,
+          }));
+
+          return;
+        }
+
+        const savedProfile = await AsyncStorage.getItem('redsync_profile');
+
+        if (savedProfile) {
+          const oldProfile = JSON.parse(savedProfile);
+
+          setProfile((current) => ({
+            ...current,
+            ...oldProfile,
+            bloodGroup: oldProfile.bloodGroup || current.bloodGroup,
+          }));
+        }
+      } catch (error) {
+        console.warn('Failed to load donor profile', error);
       }
     };
 
     loadProfile();
-      }, []);
-    return (
+  }, []);
+
+  const initials = profile.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+
+  return (
     <View style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -37,20 +111,25 @@ export default function ProfileScreen() {
 
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>PG</Text>
+            <Text style={styles.avatarText}>{initials || 'RD'}</Text>
           </View>
 
-                   <View style={styles.profileInfo}>
+          <View style={styles.profileInfo}>
             <View style={styles.nameRow}>
               <Text style={styles.name}>{profile.name}</Text>
 
-              <View style={styles.verifiedBadge}>
-                <Text style={styles.verifiedText}>✓ VERIFIED</Text>
-              </View>
+              {profile.isVerified && (
+                <View style={styles.verifiedBadge}>
+                  <Text style={styles.verifiedText}>✓ VERIFIED</Text>
+                </View>
+              )}
             </View>
 
-           <Text style={styles.profileMeta}>O+ • {profile.location}</Text>
-           <Text style={styles.profileEmail}>{profile.email}</Text>
+            <Text style={styles.profileMeta}>
+              {profile.bloodGroup} • {profile.location}
+            </Text>
+
+            <Text style={styles.profileEmail}>{profile.email}</Text>
 
             <Pressable
               style={styles.editButton}
@@ -61,10 +140,19 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.readinessCard}>
+        <View
+          style={[
+            styles.readinessCard,
+            !profile.isAvailable && styles.readinessCardOffline,
+          ]}
+        >
           <View>
             <Text style={styles.readinessLabel}>DONOR STATUS</Text>
-            <Text style={styles.readinessTitle}>Available to donate</Text>
+            <Text style={styles.readinessTitle}>
+              {profile.isAvailable
+                ? 'Available to donate'
+                : 'Currently unavailable'}
+            </Text>
           </View>
 
           <View style={styles.statusDot} />
@@ -76,12 +164,12 @@ export default function ProfileScreen() {
           <View style={styles.infoRow}>
             <View>
               <Text style={styles.label}>BLOOD GROUP</Text>
-              <Text style={styles.value}>O+</Text>
+              <Text style={styles.value}>{profile.bloodGroup}</Text>
             </View>
 
             <View>
               <Text style={styles.label}>AGE</Text>
-           <Text style={styles.infoValue}>{profile.gender}</Text>
+              <Text style={styles.infoValue}>{profile.age}</Text>
             </View>
           </View>
 
@@ -90,12 +178,12 @@ export default function ProfileScreen() {
           <View style={styles.infoRow}>
             <View>
               <Text style={styles.label}>GENDER</Text>
-              <Text style={styles.value}>Male</Text>
+              <Text style={styles.value}>{profile.gender}</Text>
             </View>
 
             <View>
               <Text style={styles.label}>LOCATION</Text>
-            <Text style={styles.infoValue}>{profile.location}</Text>
+              <Text style={styles.infoValue}>{profile.location}</Text>
             </View>
           </View>
 
@@ -103,7 +191,7 @@ export default function ProfileScreen() {
 
           <View>
             <Text style={styles.label}>PHONE</Text>
-           <Text style={styles.infoValue}>{profile.phone}</Text>
+            <Text style={styles.infoValue}>{profile.phone}</Text>
           </View>
         </View>
 
@@ -112,11 +200,15 @@ export default function ProfileScreen() {
         <View style={styles.reliabilityCard}>
           <View>
             <Text style={styles.reliabilityLabel}>RELIABILITY SCORE</Text>
-            <Text style={styles.reliabilityNumber}>96%</Text>
+            <Text style={styles.reliabilityNumber}>
+              {profile.reliabilityScore}%
+            </Text>
           </View>
 
           <View style={styles.scoreCircle}>
-            <Text style={styles.scoreText}>96</Text>
+            <Text style={styles.scoreText}>
+              {profile.reliabilityScore}
+            </Text>
           </View>
         </View>
 
@@ -124,8 +216,10 @@ export default function ProfileScreen() {
 
         <View style={styles.healthCard}>
           <View style={styles.healthRow}>
-            <Text style={styles.healthLabel}>Last donation</Text>
-            <Text style={styles.healthValue}>22 July 2026</Text>
+            <Text style={styles.healthLabel}>Total donations</Text>
+            <Text style={styles.healthValue}>
+              {profile.totalDonations}
+            </Text>
           </View>
 
           <View style={styles.healthRow}>
@@ -260,6 +354,22 @@ const styles = StyleSheet.create({
     color: '#817A76',
   },
 
+  editButton: {
+    alignSelf: 'flex-start',
+    marginTop: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#F3EEEA',
+  },
+
+  editButtonText: {
+    fontSize: 7,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    color: '#C62630',
+  },
+
   readinessCard: {
     marginTop: 14,
     padding: 17,
@@ -268,6 +378,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+
+  readinessCardOffline: {
+    backgroundColor: '#706A67',
   },
 
   readinessLabel: {
@@ -324,6 +438,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#292625',
+  },
+
+  infoValue: {
+    marginTop: 5,
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#292625',
+    textAlign: 'right',
   },
 
   divider: {
