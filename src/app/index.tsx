@@ -1,4 +1,3 @@
-
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import {
@@ -105,7 +104,7 @@ export default function SplashScreen() {
           </View>
         </View>
 
-        <Text style={styles.brand}>REDSYNC</Text>
+        <Text style={styles.brand}>HEMOLINK</Text>
 
         <Text style={styles.tagline}>
           Connecting donors to urgent needs.
@@ -139,7 +138,9 @@ export default function SplashScreen() {
 
       <View style={styles.footer}>
         <Text style={styles.footerBrand}>HEMOLINK</Text>
-        <Text style={styles.footerText}>DONOR RESPONSE NETWORK</Text>
+        <Text style={styles.footerText}>
+          DONOR RESPONSE NETWORK
+        </Text>
       </View>
     </View>
   );
