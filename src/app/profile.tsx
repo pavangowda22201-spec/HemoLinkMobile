@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import BottomNav from '../components/BottomNav';
 
 type Donor = {
   id: string;
@@ -206,9 +207,7 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.scoreCircle}>
-            <Text style={styles.scoreText}>
-              {profile.reliabilityScore}
-            </Text>
+            <Text style={styles.scoreText}>{profile.reliabilityScore}</Text>
           </View>
         </View>
 
@@ -246,6 +245,8 @@ export default function ProfileScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      <BottomNav activeTab="profile" />
     </View>
   );
 }
@@ -259,7 +260,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 22,
     paddingTop: 32,
-    paddingBottom: 40,
+    paddingBottom: 120,
   },
 
   eyebrow: {

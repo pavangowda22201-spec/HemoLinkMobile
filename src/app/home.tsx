@@ -11,6 +11,7 @@ import {
     Text,
     View,
 } from 'react-native';
+import BottomNav from '../components/BottomNav';
 import { apiGet } from '../services/api';
 
 type EmergencyRequest = {
@@ -648,66 +649,7 @@ export default function HomeScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* Bottom navigation */}
-      <View style={styles.bottomNav}>
-        <View style={styles.navItem}>
-          <View style={styles.navIconActive}>
-            <View style={styles.homeIcon} />
-          </View>
-
-          <Text style={styles.navTextActive}>
-            HOME
-          </Text>
-        </View>
-
-        <Pressable
-          style={styles.navItem}
-          onPress={() => router.push('/requests')}
-        >
-          <View style={styles.navIcon}>
-            <View style={styles.listIcon}>
-              <View style={styles.listLine} />
-              <View style={styles.listLine} />
-              <View style={styles.listLine} />
-            </View>
-          </View>
-
-          <Text style={styles.navText}>
-            REQUESTS
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.navItem}
-          onPress={() => router.push('/history')}
-        >
-          <View style={styles.navIcon}>
-            <View style={styles.historyIcon}>
-              <View style={styles.historyHand} />
-            </View>
-          </View>
-
-          <Text style={styles.navText}>
-            HISTORY
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.navItem}
-          onPress={() => router.push('/profile')}
-        >
-          <View style={styles.navIcon}>
-            <View style={styles.profileIcon}>
-              <View style={styles.profileHead} />
-              <View style={styles.profileBody} />
-            </View>
-          </View>
-
-          <Text style={styles.navText}>
-            PROFILE
-          </Text>
-        </Pressable>
-      </View>
+      <BottomNav activeTab="home" />
 
       {/* HemoBot floating assistant */}
       <Animated.View
@@ -1391,117 +1333,6 @@ const styles = StyleSheet.create({
     marginLeft: 7,
     fontSize: 27,
     color: '#C62630',
-  },
-
-  bottomNav: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 78,
-    paddingHorizontal: 9,
-    paddingBottom: 7,
-    backgroundColor: '#FFFDFC',
-    borderTopWidth: 1,
-    borderTopColor: '#E5DFDA',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-  },
-
-  navItem: {
-    width: 72,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  navIconActive: {
-    width: 25,
-    height: 25,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FBECEE',
-  },
-
-  navIcon: {
-    width: 25,
-    height: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  homeIcon: {
-    width: 11,
-    height: 11,
-    borderRadius: 3,
-    backgroundColor: '#C62630',
-  },
-
-  listIcon: {
-    width: 15,
-    gap: 3,
-  },
-
-  listLine: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: '#968E89',
-  },
-
-  historyIcon: {
-    width: 15,
-    height: 15,
-    borderWidth: 2,
-    borderRadius: 8,
-    borderColor: '#968E89',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  historyHand: {
-    width: 5,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: '#968E89',
-  },
-
-  profileIcon: {
-    width: 16,
-    height: 16,
-    alignItems: 'center',
-  },
-
-  profileHead: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#968E89',
-  },
-
-  profileBody: {
-    width: 13,
-    height: 7,
-    marginTop: 2,
-    borderTopLeftRadius: 7,
-    borderTopRightRadius: 7,
-    backgroundColor: '#968E89',
-  },
-
-  navTextActive: {
-    marginTop: 4,
-    fontSize: 7,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    color: '#C62630',
-  },
-
-  navText: {
-    marginTop: 4,
-    fontSize: 7,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    color: '#968E89',
   },
 
   pressed: {

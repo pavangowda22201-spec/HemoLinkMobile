@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import BottomNav from '../components/BottomNav';
 
 export default function HistoryScreen() {
   return (
@@ -129,6 +130,8 @@ export default function HistoryScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      <BottomNav activeTab="history" />
     </View>
   );
 }
@@ -142,7 +145,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 22,
     paddingTop: 32,
-    paddingBottom: 40,
+    paddingBottom: 120,
   },
 
   eyebrow: {

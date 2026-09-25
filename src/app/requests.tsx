@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import BottomNav from '../components/BottomNav';
 
 export default function RequestsScreen() {
   return (
@@ -85,6 +86,8 @@ export default function RequestsScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <BottomNav activeTab="requests" />
     </View>
   );
 }
@@ -98,7 +101,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 24,
     paddingTop: 58,
-    paddingBottom: 35,
+    paddingBottom: 120,
   },
 
   eyebrow: {
