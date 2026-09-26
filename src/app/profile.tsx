@@ -1,8 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import BottomNav from '../components/BottomNav';
+import { apiGet } from '../services/api';
 
 type Donor = {
   id: string;
@@ -18,6 +27,14 @@ type Donor = {
   cooldown_until: string | null;
 };
 
+type LocalProfile = {
+  email?: string;
+  phone?: string;
+  age?: string;
+  gender?: string;
+  location?: string;
+};
+
 type ProfileData = {
   name: string;
   email: string;
@@ -30,65 +47,120 @@ type ProfileData = {
   isVerified: boolean;
   reliabilityScore: number;
   totalDonations: number;
+  totalNoShows: number;
+};
+
+const DEFAULT_PROFILE: ProfileData = {
+  name: 'Donor',
+  email: '',
+  phone: '',
+  age: '',
+  gender: '',
+  location: 'Bengaluru',
+  bloodGroup: '—',
+  isAvailable: false,
+  isVerified: false,
+  reliabilityScore: 0,
+  totalDonations: 0,
+  totalNoShows: 0,
 };
 
 export default function ProfileScreen() {
-  const [profile, setProfile] = useState<ProfileData>({
-    name: 'Pavan Gowda',
-    email: 'pavan@example.com',
-    phone: '+91 98765 43210',
-    age: '24',
-    gender: 'Male',
-    location: 'Bengaluru',
-    bloodGroup: 'O+',
-    isAvailable: true,
-    isVerified: false,
-    reliabilityScore: 96,
-    totalDonations: 0,
-  });
+  const [profile, setProfile] = useState<ProfileData>(DEFAULT_PROFILE);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadProfile = async () => {
+    loadProfile();
+  }, []);
+
+  const loadProfile = async () => {
+    try {
+      const [donor, savedProfile] = await Promise.all([
+        apiGet<Donor>('/donors/me'),
+        AsyncStorage.getItem('redsync_profile'),
+      ]);
+
+      let localProfile: LocalProfile = {};
+
+      if (savedProfile) {
+        try {
+          localProfile = JSON.parse(savedProfile);
+        } catch {
+          localProfile = {};
+        }
+      }
+
+      const nextProfile: ProfileData = {
+        name: donor.name || DEFAULT_PROFILE.name,
+        email: localProfile.email || '',
+        phone: donor.phone || localProfile.phone || '',
+        age: localProfile.age || '',
+        gender: localProfile.gender || '',
+        location: localProfile.location || 'Bengaluru',
+        bloodGroup: donor.blood_group || '—',
+        isAvailable: donor.is_available,
+        isVerified: donor.is_verified,
+        reliabilityScore: Math.round(donor.reliability_score || 0),
+        totalDonations: donor.total_donations || 0,
+        totalNoShows: donor.total_no_shows || 0,
+      };
+
+      setProfile(nextProfile);
+
+      await AsyncStorage.setItem(
+        'redsync_donor',
+        JSON.stringify(donor),
+      );
+
+      await AsyncStorage.setItem(
+        'redsync_availability',
+        String(donor.is_available),
+      );
+    } catch (error) {
+      console.warn('Failed to load donor profile', error);
+
       try {
-        const savedDonor = await AsyncStorage.getItem('redsync_donor');
+        const [savedDonor, savedProfile] = await Promise.all([
+          AsyncStorage.getItem('redsync_donor'),
+          AsyncStorage.getItem('redsync_profile'),
+        ]);
 
         if (savedDonor) {
           const donor: Donor = JSON.parse(savedDonor);
+          const localProfile: LocalProfile = savedProfile
+            ? JSON.parse(savedProfile)
+            : {};
 
-          setProfile((current) => ({
-            ...current,
-            name: donor.name || current.name,
-            phone: donor.phone
-              ? `+91 ${donor.phone.replace(/^(\d{5})(\d{5})$/, '$1 $2')}`
-              : current.phone,
-            bloodGroup: donor.blood_group || current.bloodGroup,
+          setProfile({
+            name: donor.name || 'Donor',
+            email: localProfile.email || '',
+            phone: donor.phone || '',
+            age: localProfile.age || '',
+            gender: localProfile.gender || '',
+            location: localProfile.location || 'Bengaluru',
+            bloodGroup: donor.blood_group || '—',
             isAvailable: donor.is_available,
             isVerified: donor.is_verified,
-            reliabilityScore: Math.round(donor.reliability_score),
-            totalDonations: donor.total_donations,
-          }));
-
-          return;
+            reliabilityScore: Math.round(donor.reliability_score || 0),
+            totalDonations: donor.total_donations || 0,
+            totalNoShows: donor.total_no_shows || 0,
+          });
         }
-
-        const savedProfile = await AsyncStorage.getItem('redsync_profile');
-
-        if (savedProfile) {
-          const oldProfile = JSON.parse(savedProfile);
-
-          setProfile((current) => ({
-            ...current,
-            ...oldProfile,
-            bloodGroup: oldProfile.bloodGroup || current.bloodGroup,
-          }));
-        }
-      } catch (error) {
-        console.warn('Failed to load donor profile', error);
+      } catch (fallbackError) {
+        console.warn(
+          'Failed to load cached donor profile',
+          fallbackError,
+        );
       }
-    };
 
-    loadProfile();
-  }, []);
+      Alert.alert(
+        'Profile refresh failed',
+        'Your saved profile is being shown. Check your connection to refresh the latest donor information.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const initials = profile.name
     .split(' ')
@@ -98,13 +170,28 @@ export default function ProfileScreen() {
     .join('')
     .toUpperCase();
 
+  const formattedPhone = profile.phone
+    ? profile.phone.replace(/^(\d{5})(\d{5})$/, '$1 $2')
+    : 'Not provided';
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#C62630" />
+        <Text style={styles.loadingText}>
+          Loading your donor profile...
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.eyebrow}>REDSYNC</Text>
+        <Text style={styles.eyebrow}>HEMOLINK</Text>
         <Text style={styles.title}>My Profile</Text>
         <Text style={styles.subtitle}>
           Your donor identity and readiness at a glance.
@@ -112,7 +199,9 @@ export default function ProfileScreen() {
 
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials || 'RD'}</Text>
+            <Text style={styles.avatarText}>
+              {initials || 'HL'}
+            </Text>
           </View>
 
           <View style={styles.profileInfo}>
@@ -121,7 +210,9 @@ export default function ProfileScreen() {
 
               {profile.isVerified && (
                 <View style={styles.verifiedBadge}>
-                  <Text style={styles.verifiedText}>✓ VERIFIED</Text>
+                  <Text style={styles.verifiedText}>
+                    ✓ VERIFIED
+                  </Text>
                 </View>
               )}
             </View>
@@ -130,13 +221,17 @@ export default function ProfileScreen() {
               {profile.bloodGroup} • {profile.location}
             </Text>
 
-            <Text style={styles.profileEmail}>{profile.email}</Text>
+            <Text style={styles.profileEmail}>
+              {profile.email || 'Email not provided'}
+            </Text>
 
             <Pressable
               style={styles.editButton}
               onPress={() => router.push('/edit-profile')}
             >
-              <Text style={styles.editButtonText}>EDIT PROFILE</Text>
+              <Text style={styles.editButtonText}>
+                EDIT PROFILE
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -148,7 +243,10 @@ export default function ProfileScreen() {
           ]}
         >
           <View>
-            <Text style={styles.readinessLabel}>DONOR STATUS</Text>
+            <Text style={styles.readinessLabel}>
+              DONOR STATUS
+            </Text>
+
             <Text style={styles.readinessTitle}>
               {profile.isAvailable
                 ? 'Available to donate'
@@ -159,18 +257,24 @@ export default function ProfileScreen() {
           <View style={styles.statusDot} />
         </View>
 
-        <Text style={styles.sectionTitle}>Donor information</Text>
+        <Text style={styles.sectionTitle}>
+          Donor information
+        </Text>
 
         <View style={styles.infoCard}>
           <View style={styles.infoRow}>
             <View>
               <Text style={styles.label}>BLOOD GROUP</Text>
-              <Text style={styles.value}>{profile.bloodGroup}</Text>
+              <Text style={styles.value}>
+                {profile.bloodGroup}
+              </Text>
             </View>
 
             <View>
               <Text style={styles.label}>AGE</Text>
-              <Text style={styles.infoValue}>{profile.age}</Text>
+              <Text style={styles.infoValue}>
+                {profile.age || 'Not provided'}
+              </Text>
             </View>
           </View>
 
@@ -179,12 +283,16 @@ export default function ProfileScreen() {
           <View style={styles.infoRow}>
             <View>
               <Text style={styles.label}>GENDER</Text>
-              <Text style={styles.value}>{profile.gender}</Text>
+              <Text style={styles.value}>
+                {profile.gender || 'Not provided'}
+              </Text>
             </View>
 
             <View>
               <Text style={styles.label}>LOCATION</Text>
-              <Text style={styles.infoValue}>{profile.location}</Text>
+              <Text style={styles.infoValue}>
+                {profile.location}
+              </Text>
             </View>
           </View>
 
@@ -192,56 +300,90 @@ export default function ProfileScreen() {
 
           <View>
             <Text style={styles.label}>PHONE</Text>
-            <Text style={styles.infoValue}>{profile.phone}</Text>
+            <Text style={styles.infoValue}>
+              {formattedPhone}
+            </Text>
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Donor reliability</Text>
+        <Text style={styles.sectionTitle}>
+          Donor reliability
+        </Text>
 
         <View style={styles.reliabilityCard}>
           <View>
-            <Text style={styles.reliabilityLabel}>RELIABILITY SCORE</Text>
+            <Text style={styles.reliabilityLabel}>
+              RELIABILITY SCORE
+            </Text>
+
             <Text style={styles.reliabilityNumber}>
               {profile.reliabilityScore}%
             </Text>
           </View>
 
           <View style={styles.scoreCircle}>
-            <Text style={styles.scoreText}>{profile.reliabilityScore}</Text>
+            <Text style={styles.scoreText}>
+              {profile.reliabilityScore}
+            </Text>
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Donation readiness</Text>
+        <Text style={styles.sectionTitle}>
+          Donation readiness
+        </Text>
 
         <View style={styles.healthCard}>
           <View style={styles.healthRow}>
-            <Text style={styles.healthLabel}>Total donations</Text>
+            <Text style={styles.healthLabel}>
+              Total donations
+            </Text>
+
             <Text style={styles.healthValue}>
               {profile.totalDonations}
             </Text>
           </View>
 
           <View style={styles.healthRow}>
-            <Text style={styles.healthLabel}>Smoking / tobacco</Text>
-            <Text style={styles.healthValue}>No</Text>
+            <Text style={styles.healthLabel}>
+              Previous no-shows
+            </Text>
+
+            <Text style={styles.healthValue}>
+              {profile.totalNoShows}
+            </Text>
           </View>
 
           <View style={styles.healthRow}>
-            <Text style={styles.healthLabel}>Alcohol</Text>
-            <Text style={styles.healthValue}>No</Text>
+            <Text style={styles.healthLabel}>
+              Donor verification
+            </Text>
+
+            <Text style={styles.healthValue}>
+              {profile.isVerified ? 'Verified' : 'Not verified'}
+            </Text>
           </View>
 
           <View style={styles.healthRow}>
-            <Text style={styles.healthLabel}>Known illnesses</Text>
-            <Text style={styles.healthValue}>None reported</Text>
+            <Text style={styles.healthLabel}>
+              Account status
+            </Text>
+
+            <Text style={styles.healthValue}>
+              {profile.isAvailable
+                ? 'Ready for requests'
+                : 'Unavailable'}
+            </Text>
           </View>
         </View>
 
         <View style={styles.footerCard}>
-          <Text style={styles.footerTitle}>Keep your profile updated.</Text>
+          <Text style={styles.footerTitle}>
+            Keep your profile updated.
+          </Text>
+
           <Text style={styles.footerText}>
-            Accurate donor information helps hospitals match you safely and
-            quickly during emergencies.
+            Accurate donor information helps hospitals match you
+            safely and quickly during emergencies.
           </Text>
         </View>
       </ScrollView>
@@ -255,6 +397,20 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8F5F1',
+  },
+
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F8F5F1',
+  },
+
+  loadingText: {
+    marginTop: 12,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#817A76',
   },
 
   scrollContent: {
