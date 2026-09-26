@@ -101,13 +101,29 @@ export default function LoginScreen() {
       return null;
     }
 
-    if (!response.ok) {
+    const responseText = await response.text();
+
+    let data: any = null;
+
+    try {
+      data = responseText
+        ? JSON.parse(responseText)
+        : null;
+    } catch {
       throw new Error(
-        `Donor profile request failed: ${response.status}`,
+        `Donor profile request failed: ${response.status}. Server response: ${responseText.slice(0, 200)}`,
       );
     }
 
-    return response.json();
+    if (!response.ok) {
+      throw new Error(
+        data?.detail ||
+          data?.message ||
+          `Donor profile request failed: ${response.status}`,
+      );
+    }
+
+    return data as Donor;
   }
 
   async function createMyDonorProfile(
@@ -131,16 +147,29 @@ export default function LoginScreen() {
       },
     );
 
-    const data = await response.json();
+    const responseText = await response.text();
+
+    let data: any = null;
+
+    try {
+      data = responseText
+        ? JSON.parse(responseText)
+        : null;
+    } catch {
+      throw new Error(
+        `Donor profile request failed: ${response.status}. Server response: ${responseText.slice(0, 200)}`,
+      );
+    }
 
     if (!response.ok) {
       throw new Error(
         data?.detail ||
+          data?.message ||
           `Donor profile creation failed: ${response.status}`,
       );
     }
 
-    return data;
+    return data as Donor;
   }
 
   async function login() {
@@ -177,11 +206,24 @@ export default function LoginScreen() {
         },
       );
 
-      const data = await response.json();
+      const responseText = await response.text();
+
+      let data: any = null;
+
+      try {
+        data = responseText
+          ? JSON.parse(responseText)
+          : null;
+      } catch {
+        throw new Error(
+          `Login request failed: ${response.status}. Server response: ${responseText.slice(0, 200)}`,
+        );
+      }
 
       if (!response.ok) {
         throw new Error(
           data?.detail ||
+            data?.message ||
             'Invalid login credentials.',
         );
       }
@@ -281,11 +323,24 @@ export default function LoginScreen() {
         },
       );
 
-      const data = await response.json();
+      const responseText = await response.text();
+
+      let data: any = null;
+
+      try {
+        data = responseText
+          ? JSON.parse(responseText)
+          : null;
+      } catch {
+        throw new Error(
+          `Registration request failed: ${response.status}. Server response: ${responseText.slice(0, 200)}`,
+        );
+      }
 
       if (!response.ok) {
         throw new Error(
           data?.detail ||
+            data?.message ||
             'Registration failed.',
         );
       }
