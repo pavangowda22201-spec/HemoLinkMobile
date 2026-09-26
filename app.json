@@ -33,6 +33,12 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "react-native-maps",
+        {
+          "androidGoogleMapsApiKey": "AIzaSyAGWTz_fc7lroJgK2aFoyUSUWW19lWs_24"
+        }
       ]
     ],
     "experiments": {

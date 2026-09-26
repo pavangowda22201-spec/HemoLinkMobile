@@ -1,64 +1,67 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+
 import { apiGet, apiPost } from '../services/api';
 
-type Request = {
+type EmergencyRequest = {
   id: string;
   hospital_name: string;
   blood_group_needed: string;
   units_needed: number;
+  fulfilled_units?: number;
   urgency: string;
   status: string;
   latitude: number;
   longitude: number;
   current_radius_km: number;
   eta_window_minutes: number;
-  notes?: string | null;
-  created_at?: string;
+  notes?: string;
+  created_at: string;
   fulfilled_at?: string | null;
 };
 
 type Donor = {
   id: string;
-  name: string;
-  phone: string;
-  blood_group: string;
-  is_available: boolean;
-  is_verified: boolean;
-  is_suspended: boolean;
-  reliability_score: number;
-  total_donations: number;
-  total_no_shows: number;
-  cooldown_until?: string | null;
+  name?: string;
+  blood_group?: string;
+  phone?: string;
+  email?: string;
 };
 
-type DonorResponse = Donor[] | { value: Donor[] };
+type Acceptance = {
+  id: string;
+  request_id?: string;
+  donor_id?: string;
+  units_fulfilled?: number;
+  status: string;
+  accepted_at?: string;
+  eta_deadline?: string;
+  resolved_at?: string | null;
+};
 
 export default function RequestDetailsScreen() {
-  const router = useRouter();
+  const params = useLocalSearchParams<{ requestId?: string }>();
 
-  const { requestId } = useLocalSearchParams<{
-    requestId: string;
-  }>();
+  const requestId = Array.isArray(params.requestId)
+    ? params.requestId[0]
+    : params.requestId;
 
-  const [request, setRequest] = useState<Request | null>(null);
-  const [donor, setDonor] = useState<Donor | null>(null);
-
+  const [request, setRequest] = useState<EmergencyRequest | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [accepting, setAccepting] = useState(false);
-  const [accepted, setAccepted] = useState(false);
-  const [declined, setDeclined] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -66,421 +69,289 @@ export default function RequestDetailsScreen() {
   }, [requestId]);
 
   async function loadRequest() {
+    if (!requestId) {
+      setError('Request unavailable.');
+      setLoading(false);
+      return;
+    }
+
     try {
-      setLoading(true);
       setError('');
 
-      if (!requestId) {
-        setError('Emergency request ID is missing.');
-        return;
-      }
+      const data = await apiGet<EmergencyRequest>(
+        `/requests/${requestId}`,
+      );
 
-      const [requestData, savedDonor] = await Promise.all([
-        apiGet<Request>(`/requests/${requestId}`),
-        AsyncStorage.getItem('redsync_donor'),
-      ]);
-
-      setRequest(requestData);
-
-      if (savedDonor) {
-        const localDonor = JSON.parse(savedDonor) as Donor;
-
-        try {
-          // Always refresh the donor from the backend before accepting.
-          const donorResponse = await apiGet<DonorResponse>('/donors/');
-
-          const donors = Array.isArray(donorResponse)
-            ? donorResponse
-            : donorResponse.value;
-
-          const freshDonor = donors.find(
-            (item) =>
-              String(item.id) === String(localDonor.id) ||
-              item.phone === localDonor.phone,
-          );
-
-          if (freshDonor) {
-            setDonor(freshDonor);
-
-            await AsyncStorage.setItem(
-              'redsync_donor',
-              JSON.stringify(freshDonor),
-            );
-          } else {
-            setDonor(localDonor);
-          }
-        } catch {
-          // If donor refresh fails, keep the locally saved donor.
-          setDonor(localDonor);
-        }
-      }
+      setRequest(data);
     } catch (err) {
-      console.error('Failed to load request:', err);
+      console.error('Failed to load emergency request:', err);
       setError('Unable to load this emergency request.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
 
-  async function handleAccept() {
-    if (!request || !donor) {
-      Alert.alert(
-        'Donor information unavailable',
-        'Please return to Home and try again.',
-      );
-      return;
-    }
+  async function handleRefresh() {
+    setRefreshing(true);
+    await loadRequest();
+  }
 
-    if (donor.is_suspended) {
-      Alert.alert(
-        'Account unavailable',
-        'Your donor account is currently suspended.',
-      );
-      return;
-    }
-
-    if (!donor.is_available) {
-      Alert.alert(
-        'You are unavailable',
-        'Turn on donor availability from the Home screen before accepting an emergency request.',
-      );
-      return;
-    }
-
-    if (donor.cooldown_until) {
-      Alert.alert(
-        'Donation cooldown',
-        'You are currently in a donation cooldown period.',
-      );
-      return;
-    }
-
-    if (request.status !== 'open' && request.status !== 'matching') {
-      Alert.alert(
-        'Request unavailable',
-        'This emergency request is no longer accepting donors.',
-      );
+  async function handleAcceptRequest() {
+    if (!request?.id || accepting) {
       return;
     }
 
     try {
       setAccepting(true);
-      setError('');
 
-      const response = await apiPost(
+      const donorJson = await AsyncStorage.getItem('redsync_donor');
+
+      if (!donorJson) {
+        Alert.alert(
+          'Session expired',
+          'Please log in again before accepting an emergency request.',
+          [
+            {
+              text: 'OK',
+              onPress: () => router.replace('/login'),
+            },
+          ],
+        );
+        return;
+      }
+
+      const donor: Donor = JSON.parse(donorJson);
+
+      if (!donor?.id) {
+        Alert.alert(
+          'Profile unavailable',
+          'Your donor profile could not be found. Please log in again.',
+          [
+            {
+              text: 'OK',
+              onPress: () => router.replace('/login'),
+            },
+          ],
+        );
+        return;
+      }
+
+      const acceptance = await apiPost<Acceptance>(
         `/acceptances/${request.id}/accept/${donor.id}`,
         {},
       );
 
-      console.log('Acceptance response:', response);
+      if (!acceptance?.id) {
+        throw new Error('Acceptance was not created.');
+      }
 
-      setAccepted(true);
-
-      // Save the refreshed donor locally.
-      const updatedDonor = {
-        ...donor,
-        is_available: false,
-      };
-
-      await AsyncStorage.setItem(
-        'redsync_donor',
-        JSON.stringify(updatedDonor),
+      Alert.alert(
+        'Request accepted',
+        'Your acceptance has been recorded. You can now continue to the live donation status.',
+        [
+          {
+            text: 'CONTINUE',
+            onPress: () =>
+              router.replace({
+                pathname: '/active-request',
+                params: {
+                  requestId: String(request.id),
+                },
+              }),
+          },
+        ],
       );
-
-      setDonor(updatedDonor);
     } catch (err: any) {
       console.error('Accept request failed:', err);
 
       const message =
-        err?.message || 'Unable to accept this emergency request.';
+        err?.message ||
+        'Unable to accept this emergency request. Please try again.';
 
-      setError(message);
-
-      Alert.alert(
-        'Could not accept request',
-        'The request may have already been accepted or your donor status may have changed. Please refresh and try again.',
-      );
+      Alert.alert('Request not accepted', message);
     } finally {
       setAccepting(false);
     }
   }
 
-  function handleDecline() {
-    setDeclined(true);
+  function formatUrgency(value: string) {
+    if (!value) {
+      return 'URGENT';
+    }
 
-    setTimeout(() => {
-      router.back();
-    }, 500);
+    return value.toUpperCase();
   }
 
-  function handleContinue() {
-    router.push({
-      pathname: '/active-request',
-      params: {
-        requestId: String(request?.id ?? ''),
-      },
-    });
+  function formatDistance(value: number) {
+    if (!Number.isFinite(Number(value))) {
+      return 'Nearby';
+    }
+
+    return `${Number(value).toFixed(1)} km radius`;
   }
 
   if (loading) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <View style={styles.centerContent}>
-          <ActivityIndicator size="large" color="#9F1239" />
+        <View style={styles.loadingContainer}>
+          <View style={styles.loadingCircle}>
+            <ActivityIndicator size="small" />
+          </View>
 
           <Text style={styles.loadingTitle}>
             Loading emergency request
           </Text>
 
           <Text style={styles.loadingText}>
-            Connecting to the RedSync response network...
+            Checking the HemoLink response network...
           </Text>
         </View>
       </SafeAreaView>
     );
   }
 
-  if (error && !request) {
+  if (error || !request) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <View style={styles.centerContent}>
+        <View style={styles.errorContainer}>
           <View style={styles.errorIcon}>
             <Text style={styles.errorIconText}>!</Text>
           </View>
 
           <Text style={styles.errorTitle}>
-            Something went wrong
+            Emergency request unavailable
           </Text>
 
-          <Text style={styles.errorText}>{error}</Text>
+          <Text style={styles.errorText}>
+            {error || 'This request could not be loaded.'}
+          </Text>
 
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={styles.retryButton}
             onPress={loadRequest}
             activeOpacity={0.85}
           >
-            <Text style={styles.primaryButtonText}>
-              TRY AGAIN
-            </Text>
+            <Text style={styles.retryButtonText}>TRY AGAIN</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.secondaryButton}
+            style={styles.backButton}
             onPress={() => router.back()}
             activeOpacity={0.85}
           >
-            <Text style={styles.secondaryButtonText}>
-              GO BACK
-            </Text>
+            <Text style={styles.backButtonText}>GO BACK</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
-  if (!request) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.centerContent}>
-          <Text style={styles.errorTitle}>
-            Request not found
-          </Text>
+  const remainingUnits = Math.max(
+    Number(request.units_needed || 0) -
+      Number(request.fulfilled_units || 0),
+    0,
+  );
 
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => router.back()}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.primaryButtonText}>
-              GO BACK
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (declined) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.centerContent}>
-          <View style={styles.declinedIcon}>
-            <Text style={styles.declinedIconText}>×</Text>
-          </View>
-
-          <Text style={styles.successTitle}>
-            Request declined
-          </Text>
-
-          <Text style={styles.loadingText}>
-            Returning to your donor home...
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (accepted) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView
-          contentContainerStyle={styles.successContainer}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.acceptedIcon}>
-            <Text style={styles.acceptedIconText}>✓</Text>
-          </View>
-
-          <Text style={styles.successTitle}>
-            Request Accepted
-          </Text>
-
-          <Text style={styles.successSubtitle}>
-            You are now helping respond to an active blood emergency.
-          </Text>
-
-          <View style={styles.successCard}>
-            <Text style={styles.successCardLabel}>
-              HOSPITAL
-            </Text>
-
-            <Text style={styles.successCardValue}>
-              {request.hospital_name}
-            </Text>
-
-            <View style={styles.divider} />
-
-            <View style={styles.successRow}>
-              <View>
-                <Text style={styles.successSmallLabel}>
-                  BLOOD GROUP
-                </Text>
-                <Text style={styles.successSmallValue}>
-                  {request.blood_group_needed}
-                </Text>
-              </View>
-
-              <View>
-                <Text style={styles.successSmallLabel}>
-                  UNITS
-                </Text>
-                <Text style={styles.successSmallValue}>
-                  {request.units_needed}
-                </Text>
-              </View>
-
-              <View>
-                <Text style={styles.successSmallLabel}>
-                  ETA
-                </Text>
-                <Text style={styles.successSmallValue}>
-                  {request.eta_window_minutes} min
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.nextCard}>
-            <Text style={styles.nextTitle}>
-              What happens next?
-            </Text>
-
-            <Text style={styles.nextText}>
-              Continue to the active donation screen to track your response
-              journey.
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={handleContinue}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.primaryButtonText}>
-              CONTINUE
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
+  const isActive =
+    request.status === 'open' ||
+    request.status === 'matching';
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
-        contentContainerStyle={styles.container}
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+          />
+        }
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.backButtonText}>‹</Text>
-
-          <Text style={styles.backLabel}>
-            Emergency request
-          </Text>
-        </TouchableOpacity>
-
         <View style={styles.header}>
-          <View style={styles.urgentBadge}>
-            <View style={styles.urgentDot} />
+          <TouchableOpacity
+            style={styles.backCircle}
+            onPress={() => router.back()}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.backArrow}>‹</Text>
+          </TouchableOpacity>
 
-            <Text style={styles.urgentText}>
-              {request.urgency?.toUpperCase() || 'URGENT'}
+          <View style={styles.headerText}>
+            <View style={styles.eyebrowRow}>
+              <View style={styles.liveDot} />
+
+              <Text style={styles.eyebrow}>
+                HEMOLINK RESPONSE NETWORK
+              </Text>
+            </View>
+
+            <Text style={styles.title}>
+              Emergency Request
             </Text>
           </View>
-
-          <Text style={styles.title}>
-            Blood needed
-          </Text>
-
-          <Text style={styles.subtitle}>
-            A nearby hospital has requested an urgent donor response.
-          </Text>
         </View>
 
-        <View style={styles.bloodCard}>
-          <Text style={styles.bloodLabel}>
-            REQUIRED BLOOD GROUP
+        <View style={styles.statusBanner}>
+          <View style={styles.statusDot} />
+
+          <View style={styles.statusCopy}>
+            <Text style={styles.statusTitle}>
+              {isActive ? 'ACTIVE BLOOD REQUEST' : 'REQUEST CLOSED'}
+            </Text>
+
+            <Text style={styles.statusSubtitle}>
+              {isActive
+                ? 'A hospital currently needs donor support.'
+                : 'This emergency request is no longer accepting donors.'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.heroCard}>
+          <Text style={styles.heroEyebrow}>
+            BLOOD REQUIRED
           </Text>
 
           <Text style={styles.bloodGroup}>
             {request.blood_group_needed}
           </Text>
 
-          <View style={styles.bloodBottomRow}>
-            <View>
-              <Text style={styles.bloodSmallLabel}>
-                UNITS NEEDED
+          <View style={styles.heroDivider} />
+
+          <View style={styles.heroStats}>
+            <View style={styles.heroStat}>
+              <Text style={styles.heroStatValue}>
+                {remainingUnits}
               </Text>
 
-              <Text style={styles.bloodSmallValue}>
-                {request.units_needed}
+              <Text style={styles.heroStatLabel}>
+                UNITS NEEDED
               </Text>
             </View>
 
-            <View style={styles.bloodVerticalDivider} />
+            <View style={styles.heroStatDivider} />
 
-            <View>
-              <Text style={styles.bloodSmallLabel}>
-                RESPONSE WINDOW
+            <View style={styles.heroStat}>
+              <Text style={styles.heroStatValue}>
+                {request.eta_window_minutes}
               </Text>
 
-              <Text style={styles.bloodSmallValue}>
-                {request.eta_window_minutes} min
+              <Text style={styles.heroStatLabel}>
+                MIN ETA
               </Text>
             </View>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Hospital
+          <Text style={styles.sectionLabel}>
+            HOSPITAL
           </Text>
 
-          <View style={styles.card}>
+          <View style={styles.hospitalCard}>
             <View style={styles.hospitalIcon}>
               <Text style={styles.hospitalIconText}>+</Text>
             </View>
@@ -493,36 +364,52 @@ export default function RequestDetailsScreen() {
               <Text style={styles.hospitalLocation}>
                 Bengaluru
               </Text>
+
+              <Text style={styles.radiusText}>
+                Response radius: {formatDistance(request.current_radius_km)}
+              </Text>
             </View>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Request details
+          <Text style={styles.sectionLabel}>
+            REQUEST DETAILS
           </Text>
 
-          <View style={styles.card}>
+          <View style={styles.detailsCard}>
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>
-                Request status
-              </Text>
+              <View>
+                <Text style={styles.detailLabel}>
+                  URGENCY
+                </Text>
 
-              <Text style={styles.detailValue}>
-                {request.status.toUpperCase()}
-              </Text>
+                <Text style={styles.detailValue}>
+                  {formatUrgency(request.urgency)}
+                </Text>
+              </View>
+
+              <View style={styles.urgencyBadge}>
+                <View style={styles.urgencyDot} />
+
+                <Text style={styles.urgencyText}>
+                  {formatUrgency(request.urgency)}
+                </Text>
+              </View>
             </View>
 
             <View style={styles.detailDivider} />
 
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>
-                Search radius
-              </Text>
+              <View>
+                <Text style={styles.detailLabel}>
+                  RESPONSE WINDOW
+                </Text>
 
-              <Text style={styles.detailValue}>
-                {request.current_radius_km} km
-              </Text>
+                <Text style={styles.detailValue}>
+                  {request.eta_window_minutes} minutes
+                </Text>
+              </View>
             </View>
 
             {request.notes ? (
@@ -531,10 +418,10 @@ export default function RequestDetailsScreen() {
 
                 <View>
                   <Text style={styles.detailLabel}>
-                    Hospital note
+                    HOSPITAL NOTE
                   </Text>
 
-                  <Text style={styles.notesText}>
+                  <Text style={styles.notes}>
                     {request.notes}
                   </Text>
                 </View>
@@ -543,109 +430,66 @@ export default function RequestDetailsScreen() {
           </View>
         </View>
 
-        {donor ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              Your donor profile
+        <View style={styles.locationCard}>
+          <View style={styles.locationIcon}>
+            <Text style={styles.locationIconText}>⌖</Text>
+          </View>
+
+          <View style={styles.locationInfo}>
+            <Text style={styles.locationTitle}>
+              LIVE LOCATION AVAILABLE
             </Text>
 
-            <View style={styles.card}>
-              <View style={styles.profileRow}>
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>
-                    {donor.name?.charAt(0)?.toUpperCase() || 'D'}
-                  </Text>
-                </View>
-
-                <View style={styles.profileInfo}>
-                  <Text style={styles.profileName}>
-                    {donor.name}
-                  </Text>
-
-                  <Text style={styles.profileBlood}>
-                    {donor.blood_group} donor
-                  </Text>
-                </View>
-
-                {donor.is_verified ? (
-                  <View style={styles.verifiedBadge}>
-                    <Text style={styles.verifiedText}>
-                      VERIFIED
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <View style={styles.statsRow}>
-                <View style={styles.stat}>
-                  <Text style={styles.statValue}>
-                    {donor.reliability_score}
-                  </Text>
-
-                  <Text style={styles.statLabel}>
-                    Reliability
-                  </Text>
-                </View>
-
-                <View style={styles.statDivider} />
-
-                <View style={styles.stat}>
-                  <Text style={styles.statValue}>
-                    {donor.total_donations}
-                  </Text>
-
-                  <Text style={styles.statLabel}>
-                    Donations
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        ) : null}
-
-        {error ? (
-          <View style={styles.warningBox}>
-            <Text style={styles.warningText}>
-              {error}
+            <Text style={styles.locationText}>
+              Hospital coordinates are available for the live response map after acceptance.
             </Text>
           </View>
-        ) : null}
+        </View>
 
-        <View style={styles.bottomArea}>
+        {isActive ? (
           <TouchableOpacity
             style={[
               styles.acceptButton,
               accepting && styles.acceptButtonDisabled,
             ]}
-            onPress={handleAccept}
+            onPress={handleAcceptRequest}
             disabled={accepting}
             activeOpacity={0.85}
           >
             {accepting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <>
+                <ActivityIndicator
+                  size="small"
+                  color="#FFFFFF"
+                />
+
+                <Text style={styles.acceptButtonText}>
+                  ACCEPTING...
+                </Text>
+              </>
             ) : (
-              <Text style={styles.acceptButtonText}>
-                ACCEPT REQUEST
-              </Text>
+              <>
+                <Text style={styles.acceptButtonText}>
+                  ACCEPT REQUEST
+                </Text>
+
+                <Text style={styles.acceptArrow}>
+                  →
+                </Text>
+              </>
             )}
           </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.declineButton}
-            onPress={handleDecline}
-            disabled={accepting}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.declineButtonText}>
-              DECLINE
+        ) : (
+          <View style={styles.closedButton}>
+            <Text style={styles.closedButtonText}>
+              REQUEST NO LONGER AVAILABLE
             </Text>
-          </TouchableOpacity>
+          </View>
+        )}
 
-          <Text style={styles.footerText}>
-            By accepting, you agree to respond within the requested
-            emergency window.
-          </Text>
-        </View>
+        <Text style={styles.footerText}>
+          By accepting, you confirm that you are available to respond to this emergency request.
+        </Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -654,189 +498,215 @@ export default function RequestDetailsScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#FAF8F5',
+    backgroundColor: '#F7F5F0',
   },
 
-  container: {
+  scroll: {
+    flex: 1,
+  },
+
+  content: {
     paddingHorizontal: 20,
+    paddingTop: 18,
     paddingBottom: 36,
   },
 
-  successContainer: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 40,
-  },
-
-  centerContent: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 28,
-  },
-
-  loadingTitle: {
-    marginTop: 20,
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#241F20',
-  },
-
-  loadingText: {
-    marginTop: 8,
-    textAlign: 'center',
-    fontSize: 14,
-    lineHeight: 21,
-    color: '#777174',
-  },
-
-  backButton: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 20,
-  },
-
-  backButtonText: {
-    fontSize: 38,
-    lineHeight: 36,
-    color: '#8F1239',
-    marginRight: 6,
-  },
-
-  backLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#5D5558',
-  },
-
-  header: {
     marginBottom: 22,
   },
 
-  urgentBadge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
+  backCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#FCE7EC',
-    marginBottom: 12,
+    justifyContent: 'center',
+    marginRight: 13,
+    borderWidth: 1,
+    borderColor: '#ECE9E2',
   },
 
-  urgentDot: {
+  backArrow: {
+    fontSize: 31,
+    lineHeight: 34,
+    color: '#171717',
+    marginTop: -2,
+  },
+
+  headerText: {
+    flex: 1,
+  },
+
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 5,
+  },
+
+  liveDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#B4234D',
+    backgroundColor: '#C9282D',
     marginRight: 7,
   },
 
-  urgentText: {
-    fontSize: 11,
+  eyebrow: {
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.8,
-    color: '#9F1239',
+    letterSpacing: 1.4,
+    color: '#C9282D',
   },
 
   title: {
-    fontSize: 32,
+    fontSize: 27,
+    lineHeight: 32,
     fontWeight: '800',
-    color: '#241F20',
-    letterSpacing: -0.7,
+    color: '#171717',
   },
 
-  subtitle: {
-    marginTop: 7,
-    fontSize: 15,
-    lineHeight: 22,
-    color: '#777174',
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF1F1',
+    borderWidth: 1,
+    borderColor: '#F6D4D4',
+    borderRadius: 18,
+    padding: 15,
+    marginBottom: 16,
   },
 
-  bloodCard: {
-    backgroundColor: '#8F1239',
-    borderRadius: 24,
-    padding: 22,
-    marginBottom: 28,
+  statusDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: '#C9282D',
+    marginRight: 12,
   },
 
-  bloodLabel: {
+  statusCopy: {
+    flex: 1,
+  },
+
+  statusTitle: {
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-    color: '#F9DCE5',
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    color: '#A61F24',
+  },
+
+  statusSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#6F5A5A',
+    marginTop: 3,
+  },
+
+  heroCard: {
+    backgroundColor: '#C9282D',
+    borderRadius: 25,
+    padding: 24,
+    marginBottom: 24,
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    shadowOffset: {
+      width: 0,
+      height: 7,
+    },
+    elevation: 5,
+  },
+
+  heroEyebrow: {
+    color: '#FFE8E8',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.5,
   },
 
   bloodGroup: {
-    marginTop: 4,
-    fontSize: 52,
-    lineHeight: 60,
-    fontWeight: '900',
     color: '#FFFFFF',
+    fontSize: 52,
+    lineHeight: 58,
+    fontWeight: '900',
+    marginTop: 4,
   },
 
-  bloodBottomRow: {
+  heroDivider: {
+    height: 1,
+    backgroundColor: '#E36B6F',
+    marginVertical: 18,
+  },
+
+  heroStats: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 18,
   },
 
-  bloodSmallLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    color: '#F4C8D5',
+  heroStat: {
+    flex: 1,
   },
 
-  bloodSmallValue: {
-    marginTop: 3,
-    fontSize: 16,
-    fontWeight: '800',
+  heroStatValue: {
     color: '#FFFFFF',
+    fontSize: 25,
+    fontWeight: '800',
   },
 
-  bloodVerticalDivider: {
+  heroStatLabel: {
+    color: '#FFE8E8',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1,
+    marginTop: 3,
+  },
+
+  heroStatDivider: {
     width: 1,
-    height: 38,
-    backgroundColor: '#C66A87',
-    marginHorizontal: 24,
+    height: 34,
+    backgroundColor: '#E36B6F',
+    marginHorizontal: 20,
   },
 
   section: {
-    marginBottom: 24,
+    marginBottom: 20,
   },
 
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#30292C',
-    marginBottom: 10,
+  sectionLabel: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.5,
+    color: '#8B8882',
+    marginBottom: 9,
+    marginLeft: 3,
   },
 
-  card: {
+  hospitalCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 19,
     padding: 17,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#EEE7E3',
+    borderColor: '#ECE9E2',
   },
 
   hospitalIcon: {
     width: 48,
     height: 48,
     borderRadius: 15,
-    backgroundColor: '#FCE7EC',
+    backgroundColor: '#FFF0F0',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 13,
+    marginRight: 14,
   },
 
   hospitalIconText: {
-    fontSize: 27,
-    fontWeight: '800',
-    color: '#9F1239',
+    color: '#C9282D',
+    fontSize: 28,
+    fontWeight: '700',
   },
 
   hospitalInfo: {
@@ -844,159 +714,146 @@ const styles = StyleSheet.create({
   },
 
   hospitalName: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '800',
-    color: '#292325',
+    color: '#171717',
   },
 
   hospitalLocation: {
-    marginTop: 4,
     fontSize: 13,
-    color: '#7B7376',
+    color: '#6E6B66',
+    marginTop: 2,
+  },
+
+  radiusText: {
+    fontSize: 11,
+    color: '#9A9690',
+    marginTop: 6,
+  },
+
+  detailsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 19,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#ECE9E2',
   },
 
   detailRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 36,
+    alignItems: 'center',
   },
 
   detailLabel: {
-    fontSize: 13,
-    color: '#81797C',
-    fontWeight: '600',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    color: '#96918A',
   },
 
   detailValue: {
-    fontSize: 14,
-    color: '#30292C',
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#242321',
+    marginTop: 4,
   },
 
   detailDivider: {
     height: 1,
-    backgroundColor: '#F0EBE8',
-    marginVertical: 12,
+    backgroundColor: '#EFEBE4',
+    marginVertical: 16,
   },
 
-  notesText: {
-    marginTop: 7,
-    fontSize: 14,
-    lineHeight: 21,
-    color: '#5D5558',
-  },
-
-  profileRow: {
+  urgencyBadge: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#FFF1F1',
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
 
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#FCE7EC',
+  urgencyDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#C9282D',
+    marginRight: 6,
+  },
+
+  urgencyText: {
+    color: '#A61F24',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+
+  notes: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#4F4C47',
+    marginTop: 7,
+  },
+
+  locationCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#ECE9E2',
+    marginBottom: 18,
+  },
+
+  locationIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#F2F0EB',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
 
-  avatarText: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#9F1239',
+  locationIconText: {
+    fontSize: 24,
+    color: '#33312E',
   },
 
-  profileInfo: {
+  locationInfo: {
     flex: 1,
   },
 
-  profileName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#30292C',
-  },
-
-  profileBlood: {
-    marginTop: 3,
-    fontSize: 13,
-    color: '#7B7376',
-  },
-
-  verifiedBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: '#E9F7EF',
-  },
-
-  verifiedText: {
-    fontSize: 9,
+  locationTitle: {
+    fontSize: 10,
     fontWeight: '900',
-    color: '#18794E',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
+    color: '#36332F',
   },
 
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 18,
-    paddingTop: 15,
-    borderTopWidth: 1,
-    borderTopColor: '#F0EBE8',
-  },
-
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-  },
-
-  statValue: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#8F1239',
-  },
-
-  statLabel: {
-    marginTop: 3,
+  locationText: {
     fontSize: 11,
-    color: '#81797C',
-    fontWeight: '600',
-  },
-
-  statDivider: {
-    width: 1,
-    height: 34,
-    backgroundColor: '#EAE3DF',
-  },
-
-  warningBox: {
-    padding: 13,
-    borderRadius: 13,
-    backgroundColor: '#FFF4E5',
-    borderWidth: 1,
-    borderColor: '#F4D5A5',
-    marginBottom: 18,
-  },
-
-  warningText: {
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#8A5A15',
-    textAlign: 'center',
-  },
-
-  bottomArea: {
-    marginTop: 2,
+    lineHeight: 16,
+    color: '#817D76',
+    marginTop: 3,
   },
 
   acceptButton: {
-    height: 56,
-    borderRadius: 17,
-    backgroundColor: '#8F1239',
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: '#C9282D',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+    elevation: 4,
   },
 
   acceptButtonDisabled: {
@@ -1005,214 +862,142 @@ const styles = StyleSheet.create({
 
   acceptButtonText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+
+  acceptArrow: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700',
+    marginLeft: 12,
+    marginTop: -2,
+  },
+
+  closedButton: {
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: '#DDD9D2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  closedButtonText: {
+    color: '#77736D',
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.8,
   },
 
-  declineButton: {
-    height: 50,
-    borderRadius: 17,
+  footerText: {
+    textAlign: 'center',
+    fontSize: 10,
+    lineHeight: 15,
+    color: '#99948C',
+    marginTop: 12,
+    paddingHorizontal: 15,
+  },
+
+  loadingContainer: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 9,
-    backgroundColor: '#F3EFED',
+    paddingHorizontal: 35,
   },
 
-  declineButtonText: {
-    fontSize: 13,
+  loadingCircle: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#FFF0F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+
+  loadingTitle: {
+    fontSize: 19,
     fontWeight: '800',
-    color: '#655D60',
-    letterSpacing: 0.5,
+    color: '#171717',
   },
 
-  footerText: {
-    marginTop: 12,
+  loadingText: {
+    fontSize: 12,
+    color: '#85817A',
+    marginTop: 7,
     textAlign: 'center',
-    fontSize: 11,
-    lineHeight: 16,
-    color: '#9A9295',
-    paddingHorizontal: 12,
+  },
+
+  errorContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 30,
   },
 
   errorIcon: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: '#FCE7EC',
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#FFF0F0',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 18,
   },
 
   errorIconText: {
-    fontSize: 32,
+    fontSize: 27,
     fontWeight: '900',
-    color: '#9F1239',
+    color: '#C9282D',
   },
 
   errorTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
-    color: '#30292C',
+    color: '#171717',
     textAlign: 'center',
   },
 
   errorText: {
-    marginTop: 8,
-    marginBottom: 24,
-    fontSize: 14,
-    lineHeight: 21,
-    color: '#777174',
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#77736D',
     textAlign: 'center',
+    marginTop: 8,
   },
 
-  primaryButton: {
-    width: '100%',
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: '#8F1239',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 24,
-  },
-
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 0.7,
-  },
-
-  secondaryButton: {
-    width: '100%',
+  retryButton: {
+    marginTop: 22,
     height: 50,
+    paddingHorizontal: 26,
     borderRadius: 16,
-    backgroundColor: '#F3EFED',
+    backgroundColor: '#C9282D',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 10,
   },
 
-  secondaryButtonText: {
-    color: '#655D60',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-
-  acceptedIcon: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    backgroundColor: '#E9F7EF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: 22,
-  },
-
-  acceptedIconText: {
-    fontSize: 45,
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 11,
     fontWeight: '900',
-    color: '#18794E',
-  },
-
-  declinedIcon: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: '#F3EFED',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-
-  declinedIconText: {
-    fontSize: 40,
-    fontWeight: '400',
-    color: '#756C70',
-  },
-
-  successTitle: {
-    fontSize: 29,
-    fontWeight: '900',
-    color: '#30292C',
-    textAlign: 'center',
-  },
-
-  successSubtitle: {
-    marginTop: 8,
-    fontSize: 14,
-    lineHeight: 21,
-    color: '#777174',
-    textAlign: 'center',
-  },
-
-  successCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    marginTop: 28,
-    borderWidth: 1,
-    borderColor: '#EEE7E3',
-  },
-
-  successCardLabel: {
-    fontSize: 10,
-    fontWeight: '800',
     letterSpacing: 1,
-    color: '#9A9295',
   },
 
-  successCardValue: {
-    marginTop: 5,
-    fontSize: 19,
+  backButton: {
+    marginTop: 10,
+    height: 46,
+    paddingHorizontal: 24,
+    borderRadius: 15,
+    backgroundColor: '#EDEAE4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  backButtonText: {
+    color: '#45413B',
+    fontSize: 11,
     fontWeight: '800',
-    color: '#30292C',
-  },
-
-  divider: {
-    height: 1,
-    backgroundColor: '#EEE7E3',
-    marginVertical: 17,
-  },
-
-  successRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-
-  successSmallLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#9A9295',
-    letterSpacing: 0.5,
-  },
-
-  successSmallValue: {
-    marginTop: 4,
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#8F1239',
-  },
-
-  nextCard: {
-    backgroundColor: '#FCE7EC',
-    borderRadius: 18,
-    padding: 18,
-    marginTop: 14,
-  },
-
-  nextTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#8F1239',
-  },
-
-  nextText: {
-    marginTop: 5,
-    fontSize: 13,
-    lineHeight: 20,
-    color: '#6F3949',
+    letterSpacing: 0.8,
   },
 });

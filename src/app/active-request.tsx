@@ -2,17 +2,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { apiGet, apiPost } from '../services/api';
+import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import { apiGet } from '../services/api';
 
 type RequestData = {
   id: string;
@@ -46,7 +47,11 @@ type Acceptance = {
   id: string;
   request_id?: string;
   donor_id?: string;
+  units_fulfilled?: number;
   status: string;
+  accepted_at?: string;
+  eta_deadline?: string;
+  resolved_at?: string | null;
 };
 
 const STEPS = ['Accepted', 'On the way', 'Arrived', 'Completed'];
@@ -61,12 +66,25 @@ export default function ActiveRequestScreen() {
 
   const [currentStep, setCurrentStep] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState(false);
   const [completed, setCompleted] = useState(false);
 
   useEffect(() => {
     loadActiveRequest();
   }, []);
+
+  useEffect(() => {
+    if (!acceptance?.id || completed || currentStep < 2) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      checkHospitalConfirmation();
+    }, 5000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [acceptance?.id, completed, currentStep]);
 
   async function loadActiveRequest() {
     try {
@@ -84,7 +102,10 @@ export default function ActiveRequestScreen() {
       setDonor(donorData);
 
       if (!params.requestId) {
-        Alert.alert('Request unavailable', 'No emergency request was supplied.');
+        Alert.alert(
+          'Request unavailable',
+          'No emergency request was supplied.',
+        );
         router.replace('/home');
         return;
       }
@@ -95,10 +116,6 @@ export default function ActiveRequestScreen() {
 
       setRequest(requestData);
 
-      /*
-       * Find this donor's acceptance for the request.
-       * The backend returns the acceptance records for this request.
-       */
       const acceptanceResponse = await apiGet<Acceptance[]>(
         `/requests/${params.requestId}/acceptances`,
       );
@@ -108,10 +125,7 @@ export default function ActiveRequestScreen() {
         : [];
 
       const myAcceptance = acceptanceList.find(
-        (item) =>
-          item.donor_id === donorData.id ||
-          item.status === 'pending' ||
-          item.status === 'fulfilled',
+        (item) => item.donor_id === donorData.id,
       );
 
       if (myAcceptance) {
@@ -134,81 +148,100 @@ export default function ActiveRequestScreen() {
     }
   }
 
-  async function completeDonation() {
-    if (!acceptance?.id) {
-      Alert.alert(
-        'Acceptance not found',
-        'The active donation could not be linked to the backend acceptance.',
-      );
+  async function checkHospitalConfirmation() {
+    if (!acceptance?.id || completed || !request?.id) {
       return;
     }
 
     try {
-      setProcessing(true);
+      const acceptanceResponse = await apiGet<Acceptance[]>(
+        `/requests/${request.id}/acceptances`,
+      );
 
-      await apiPost(`/acceptances/${acceptance.id}/fulfill`, {});
+      const acceptanceList = Array.isArray(acceptanceResponse)
+        ? acceptanceResponse
+        : [];
 
-      setCompleted(true);
-      setCurrentStep(3);
+      const updatedAcceptance = acceptanceList.find(
+        (item) => item.id === acceptance.id,
+      );
 
-      // Keep the local donor state synchronized with the backend result.
-      if (donor) {
-        const updatedDonor = {
-          ...donor,
-          is_available: true,
-          total_donations: donor.total_donations + 1,
-        };
-
-        await AsyncStorage.setItem(
-          'redsync_donor',
-          JSON.stringify(updatedDonor),
-        );
-
-        setDonor(updatedDonor);
+      if (!updatedAcceptance) {
+        return;
       }
 
-      Alert.alert(
-        'Donation completed ❤️',
-        'The donation has been successfully recorded.',
-        [
-          {
-            text: 'View History',
-            onPress: () => router.replace('/history'),
-          },
-        ],
-      );
-    } catch (error) {
-      console.error('Fulfillment error:', error);
+      setAcceptance(updatedAcceptance);
 
-      Alert.alert(
-        'Could not complete donation',
-        'The backend did not confirm the donation. Please try again.',
+      if (updatedAcceptance.status === 'fulfilled') {
+        setCompleted(true);
+        setCurrentStep(3);
+
+        if (donor) {
+          const updatedDonor: Donor = {
+            ...donor,
+            is_available: true,
+            total_donations: (donor.total_donations ?? 0) + 1,
+          };
+
+          await AsyncStorage.setItem(
+            'redsync_donor',
+            JSON.stringify(updatedDonor),
+          );
+
+          await AsyncStorage.setItem(
+            'redsync_availability',
+            'true',
+          );
+
+          setDonor(updatedDonor);
+        }
+
+        Alert.alert(
+          'Donation completed',
+          'The hospital has confirmed your donation.',
+          [
+            {
+              text: 'View History',
+              onPress: () => router.replace('/history'),
+            },
+          ],
+        );
+      }
+    } catch (error) {
+      console.error(
+        'Hospital confirmation check failed:',
+        error,
       );
-    } finally {
-      setProcessing(false);
     }
   }
 
   function advanceStep() {
     if (currentStep < 2) {
       setCurrentStep((previous) => previous + 1);
-    } else if (currentStep === 2) {
-      completeDonation();
     }
   }
 
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
+        <StatusBar
+          barStyle="dark-content"
+          backgroundColor="#F8F5F0"
+        />
 
         <View style={styles.loaderCircle}>
-          <ActivityIndicator size="large" color="#9B1C31" />
+          <ActivityIndicator
+            size="large"
+            color="#9B1C31"
+          />
         </View>
 
-        <Text style={styles.loadingTitle}>Loading donation</Text>
+        <Text style={styles.loadingTitle}>
+          Loading donation
+        </Text>
+
         <Text style={styles.loadingText}>
-          Connecting to the RedSync response network...
+          Connecting to the HemoLink response network...
         </Text>
       </SafeAreaView>
     );
@@ -217,15 +250,22 @@ export default function ActiveRequestScreen() {
   if (!request) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
+        <StatusBar
+          barStyle="dark-content"
+          backgroundColor="#F8F5F0"
+        />
 
-        <Text style={styles.loadingTitle}>No active request</Text>
+        <Text style={styles.loadingTitle}>
+          No active request
+        </Text>
 
         <TouchableOpacity
           style={styles.primaryButton}
           onPress={() => router.replace('/home')}
         >
-          <Text style={styles.primaryButtonText}>BACK TO HOME</Text>
+          <Text style={styles.primaryButtonText}>
+            BACK TO HOME
+          </Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -233,7 +273,10 @@ export default function ActiveRequestScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8F5F0" />
+      <StatusBar
+        barStyle="dark-content"
+        backgroundColor="#F8F5F0"
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -242,24 +285,37 @@ export default function ActiveRequestScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>ACTIVE DONATION</Text>
-            <Text style={styles.title}>You're making a difference.</Text>
+            <Text style={styles.eyebrow}>
+              ACTIVE DONATION
+            </Text>
+
+            <Text style={styles.title}>
+              You're making a difference.
+            </Text>
           </View>
 
           <View style={styles.liveBadge}>
             <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE</Text>
+
+            <Text style={styles.liveText}>
+              LIVE
+            </Text>
           </View>
         </View>
 
         {/* Hospital Card */}
         <View style={styles.hospitalCard}>
           <View style={styles.hospitalIcon}>
-            <Text style={styles.hospitalIconText}>+</Text>
+            <Text style={styles.hospitalIconText}>
+              +
+            </Text>
           </View>
 
           <View style={styles.hospitalInfo}>
-            <Text style={styles.hospitalLabel}>DONATION DESTINATION</Text>
+            <Text style={styles.hospitalLabel}>
+              DONATION DESTINATION
+            </Text>
+
             <Text style={styles.hospitalName}>
               {request.hospital_name}
             </Text>
@@ -270,24 +326,98 @@ export default function ActiveRequestScreen() {
           </View>
         </View>
 
-        {/* Blood request */}
+        {/* Live Hospital Map */}
+        <View style={styles.mapCard}>
+          <View style={styles.mapHeader}>
+            <View>
+              <Text style={styles.mapEyebrow}>
+                LIVE LOCATION
+              </Text>
+
+              <Text style={styles.mapTitle}>
+                Hospital destination
+              </Text>
+            </View>
+
+            <View style={styles.mapStatus}>
+              <View style={styles.mapStatusDot} />
+
+              <Text style={styles.mapStatusText}>
+                ACTIVE
+              </Text>
+            </View>
+          </View>
+
+          <MapView
+            provider={PROVIDER_GOOGLE}
+            style={styles.map}
+            initialRegion={{
+              latitude: request.latitude,
+              longitude: request.longitude,
+              latitudeDelta: 0.025,
+              longitudeDelta: 0.025,
+            }}
+            showsUserLocation={false}
+            showsMyLocationButton={false}
+            toolbarEnabled={false}
+          >
+            <Marker
+              coordinate={{
+                latitude: request.latitude,
+                longitude: request.longitude,
+              }}
+              title={request.hospital_name}
+              description="Emergency blood donation destination"
+            />
+          </MapView>
+
+          <View style={styles.mapFooter}>
+            <View style={styles.mapFooterIcon}>
+              <Text style={styles.mapFooterIconText}>
+                +
+              </Text>
+            </View>
+
+            <View style={styles.mapFooterInfo}>
+              <Text style={styles.mapFooterHospital}>
+                {request.hospital_name}
+              </Text>
+
+              <Text style={styles.mapFooterDistance}>
+                {request.current_radius_km} km response radius
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Blood Request */}
         <View style={styles.requestCard}>
           <View>
-            <Text style={styles.cardLabel}>BLOOD REQUIRED</Text>
+            <Text style={styles.cardLabel}>
+              BLOOD REQUIRED
+            </Text>
+
             <Text style={styles.bloodGroup}>
               {request.blood_group_needed}
             </Text>
           </View>
 
           <View style={styles.unitsBox}>
-            <Text style={styles.unitsNumber}>{request.units_needed}</Text>
-            <Text style={styles.unitsLabel}>UNITS</Text>
+            <Text style={styles.unitsNumber}>
+              {request.units_needed}
+            </Text>
+
+            <Text style={styles.unitsLabel}>
+              UNITS
+            </Text>
           </View>
         </View>
 
         {/* Status */}
         <View style={styles.statusSection}>
-          <Text style={styles.sectionTitle}>Donation status</Text>
+          <Text style={styles.sectionTitle}>
+            Donation status
+          </Text>
 
           <View style={styles.stepper}>
             {STEPS.map((step, index) => {
@@ -295,17 +425,22 @@ export default function ActiveRequestScreen() {
               const isCurrent = index === currentStep;
 
               return (
-                <View key={step} style={styles.stepRow}>
+                <View
+                  key={step}
+                  style={styles.stepRow}
+                >
                   <View
                     style={[
                       styles.stepCircle,
-                      (isDone || isCurrent) && styles.stepCircleActive,
+                      (isDone || isCurrent) &&
+                        styles.stepCircleActive,
                     ]}
                   >
                     <Text
                       style={[
                         styles.stepNumber,
-                        (isDone || isCurrent) && styles.stepNumberActive,
+                        (isDone || isCurrent) &&
+                          styles.stepNumberActive,
                       ]}
                     >
                       {isDone ? '✓' : index + 1}
@@ -316,7 +451,8 @@ export default function ActiveRequestScreen() {
                     <Text
                       style={[
                         styles.stepTitle,
-                        isCurrent && styles.stepTitleCurrent,
+                        isCurrent &&
+                          styles.stepTitleCurrent,
                       ]}
                     >
                       {step}
@@ -326,10 +462,12 @@ export default function ActiveRequestScreen() {
                       <Text style={styles.stepDescription}>
                         {index === 0 &&
                           'Your acceptance has been recorded.'}
+
                         {index === 1 &&
                           'You are on your way to the hospital.'}
+
                         {index === 2 &&
-                          'Confirm when the donation is completed.'}
+                          'You have arrived. Waiting for the hospital to confirm the donation.'}
                       </Text>
                     )}
 
@@ -337,7 +475,8 @@ export default function ActiveRequestScreen() {
                       <View
                         style={[
                           styles.connector,
-                          isDone && styles.connectorActive,
+                          isDone &&
+                            styles.connectorActive,
                         ]}
                       />
                     )}
@@ -348,59 +487,88 @@ export default function ActiveRequestScreen() {
           </View>
         </View>
 
-        {/* Backend status */}
+        {/* Backend Status */}
         <View style={styles.backendCard}>
           <View style={styles.backendHeader}>
             <View style={styles.backendIndicator} />
-            <Text style={styles.backendTitle}>REDsync NETWORK</Text>
+
+            <Text style={styles.backendTitle}>
+              HEMOLINK NETWORK
+            </Text>
           </View>
 
           <Text style={styles.backendText}>
-            Your emergency response is synchronized with the hospital
-            request system.
+            Your emergency response is synchronized with
+            the hospital request system.
           </Text>
 
           <View style={styles.backendRow}>
-            <Text style={styles.backendLabel}>REQUEST</Text>
+            <Text style={styles.backendLabel}>
+              REQUEST
+            </Text>
+
             <Text style={styles.backendValue}>
               {request.status.toUpperCase()}
             </Text>
           </View>
 
           <View style={styles.backendRow}>
-            <Text style={styles.backendLabel}>DONOR</Text>
+            <Text style={styles.backendLabel}>
+              DONOR
+            </Text>
+
             <Text style={styles.backendValue}>
-              {donor?.is_verified ? 'VERIFIED' : 'REGISTERED'}
+              {donor?.is_verified
+                ? 'VERIFIED'
+                : 'REGISTERED'}
             </Text>
           </View>
+
+          {acceptance && (
+            <View style={styles.backendRow}>
+              <Text style={styles.backendLabel}>
+                ACCEPTANCE
+              </Text>
+
+              <Text style={styles.backendValue}>
+                {acceptance.status.toUpperCase()}
+              </Text>
+            </View>
+          )}
         </View>
 
-        {/* Main action */}
+        {/* Main Action */}
         {!completed ? (
           <TouchableOpacity
             style={[
               styles.primaryButton,
-              processing && styles.buttonDisabled,
+              currentStep === 2 &&
+                styles.waitingButton,
             ]}
-            activeOpacity={0.85}
-            disabled={processing}
+            activeOpacity={
+              currentStep === 2 ? 1 : 0.85
+            }
+            disabled={currentStep === 2}
             onPress={advanceStep}
           >
-            {processing ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryButtonText}>
-                {currentStep === 0 && 'START JOURNEY'}
-                {currentStep === 1 && 'MARK ARRIVED'}
-                {currentStep === 2 && 'CONFIRM DONATION'}
-              </Text>
-            )}
+            <Text style={styles.primaryButtonText}>
+              {currentStep === 0 &&
+                'START JOURNEY'}
+
+              {currentStep === 1 &&
+                'MARK ARRIVED'}
+
+              {currentStep === 2 &&
+                'WAITING FOR HOSPITAL'}
+            </Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
             style={styles.completedButton}
             activeOpacity={0.85}
-            onPress={() => router.replace('/history')}
+            onPress={() =>
+              router.replace('/history')
+            }
           >
             <Text style={styles.completedButtonText}>
               ✓ DONATION COMPLETED — VIEW HISTORY
@@ -554,6 +722,105 @@ const styles = StyleSheet.create({
 
   locationText: {
     fontSize: 12,
+    color: '#777071',
+  },
+
+  mapCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    marginBottom: 25,
+    overflow: 'hidden',
+    elevation: 2,
+  },
+
+  mapHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 17,
+    paddingTop: 17,
+    paddingBottom: 14,
+  },
+
+  mapEyebrow: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.3,
+    color: '#9B1C31',
+    marginBottom: 4,
+  },
+
+  mapTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#241F20',
+  },
+
+  mapStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF6F0',
+    borderRadius: 14,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+
+  mapStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#4E8A58',
+    marginRight: 5,
+  },
+
+  mapStatusText: {
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    color: '#4E8A58',
+  },
+
+  map: {
+    width: '100%',
+    height: 210,
+  },
+
+  mapFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+  },
+
+  mapFooterIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: '#9B1C31',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+
+  mapFooterIconText: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: '400',
+  },
+
+  mapFooterInfo: {
+    flex: 1,
+  },
+
+  mapFooterHospital: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#241F20',
+    marginBottom: 2,
+  },
+
+  mapFooterDistance: {
+    fontSize: 11,
     color: '#777071',
   },
 
@@ -754,8 +1021,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
 
-  buttonDisabled: {
-    opacity: 0.7,
+  waitingButton: {
+    backgroundColor: '#777071',
   },
 
   primaryButtonText: {
