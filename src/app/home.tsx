@@ -2,20 +2,21 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-    ActivityIndicator,
-    Animated,
-    Easing,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import BottomNav from '../components/BottomNav';
-import { apiGet } from '../services/api';
+import { apiGet, apiPatch } from '../services/api';
 
 type EmergencyRequest = {
-  id: number;
+  id: string;
   hospital_name: string;
   blood_group_needed: string;
   units_needed: number;
@@ -31,7 +32,7 @@ type EmergencyRequest = {
 };
 
 type Donor = {
-  id: number;
+  id: string;
   name: string;
   phone: string;
   blood_group: string;
@@ -42,6 +43,8 @@ type Donor = {
   total_donations: number;
   total_no_shows: number;
   cooldown_until?: string | null;
+  latitude?: number;
+  longitude?: number;
 };
 
 export default function HomeScreen() {
@@ -51,6 +54,8 @@ export default function HomeScreen() {
 
   const [loadingRequest, setLoadingRequest] = useState(true);
   const [requestError, setRequestError] = useState(false);
+  const [updatingAvailability, setUpdatingAvailability] =
+    useState(false);
 
   const hemoBotX = useRef(new Animated.Value(0)).current;
   const hemoBotBounce = useRef(new Animated.Value(0)).current;
@@ -128,10 +133,42 @@ export default function HomeScreen() {
 
       if (savedDonor) {
         try {
-          setDonor(JSON.parse(savedDonor));
+          const localDonor = JSON.parse(savedDonor) as Donor;
+
+          setDonor(localDonor);
+          setIsAvailable(localDonor.is_available);
         } catch {
           console.warn('Failed to parse saved donor');
         }
+      }
+
+      /*
+       * Refresh the authenticated donor from the backend.
+       * This prevents the Home screen from relying only on stale
+       * locally cached donor information.
+       */
+      try {
+        const freshDonor = await apiGet<Donor>('/donors/me');
+
+        if (freshDonor) {
+          setDonor(freshDonor);
+          setIsAvailable(freshDonor.is_available);
+
+          await AsyncStorage.setItem(
+            'redsync_donor',
+            JSON.stringify(freshDonor),
+          );
+
+          await AsyncStorage.setItem(
+            'redsync_availability',
+            String(freshDonor.is_available),
+          );
+        }
+      } catch (error) {
+        console.warn(
+          'Unable to refresh authenticated donor:',
+          error,
+        );
       }
 
       await loadEmergencyRequest();
@@ -146,7 +183,9 @@ export default function HomeScreen() {
     setRequestError(false);
 
     try {
-      const response = await apiGet<EmergencyRequest[]>('/requests/');
+      const response = await apiGet<EmergencyRequest[]>(
+        '/requests/',
+      );
 
       const requests = Array.isArray(response) ? response : [];
 
@@ -158,7 +197,11 @@ export default function HomeScreen() {
 
       setRequest(activeRequest ?? null);
     } catch (error) {
-      console.warn('Failed to load emergency requests', error);
+      console.warn(
+        'Failed to load emergency requests',
+        error,
+      );
+
       setRequestError(true);
       setRequest(null);
     } finally {
@@ -167,16 +210,84 @@ export default function HomeScreen() {
   };
 
   const toggleAvailability = async () => {
-    const nextValue = !isAvailable;
+    if (updatingAvailability) {
+      return;
+    }
+
+    if (!donor) {
+      Alert.alert(
+        'Donor profile unavailable',
+        'Please reload your profile and try again.',
+      );
+      return;
+    }
+
+    const previousValue = isAvailable;
+    const nextValue = !previousValue;
+
+    setUpdatingAvailability(true);
+
+    /*
+     * Update the UI immediately so the toggle feels instant.
+     */
     setIsAvailable(nextValue);
 
     try {
+      /*
+       * Verified backend contract:
+       *
+       * PATCH /donors/me/availability?is_available=true
+       * PATCH /donors/me/availability?is_available=false
+       *
+       * Authentication is handled by apiPatch().
+       */
+      const updatedDonor = await apiPatch<Donor>(
+        `/donors/me/availability?is_available=${nextValue}`,
+        {},
+      );
+
+      const finalDonor: Donor = {
+        ...donor,
+        ...updatedDonor,
+        is_available: updatedDonor.is_available,
+      };
+
+      setDonor(finalDonor);
+      setIsAvailable(updatedDonor.is_available);
+
       await AsyncStorage.setItem(
         'redsync_availability',
-        String(nextValue),
+        String(updatedDonor.is_available),
+      );
+
+      await AsyncStorage.setItem(
+        'redsync_donor',
+        JSON.stringify(finalDonor),
       );
     } catch (error) {
-      console.warn('Failed to save donor availability', error);
+      console.warn(
+        'Failed to update donor availability:',
+        error,
+      );
+
+      /*
+       * Backend update failed.
+       * Restore the previous state so the UI does not
+       * claim a state different from the server.
+       */
+      setIsAvailable(previousValue);
+
+      await AsyncStorage.setItem(
+        'redsync_availability',
+        String(previousValue),
+      );
+
+      Alert.alert(
+        'Availability not updated',
+        'Please check your connection and try again.',
+      );
+    } finally {
+      setUpdatingAvailability(false);
     }
   };
 
@@ -194,7 +305,9 @@ export default function HomeScreen() {
   };
 
   const getUrgencyLabel = (urgency?: string) => {
-    if (!urgency) return 'REQUEST';
+    if (!urgency) {
+      return 'REQUEST';
+    }
 
     return urgency.toUpperCase();
   };
@@ -227,11 +340,14 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerCopy}>
-            <Text style={styles.eyebrow}>REDSYNC</Text>
-            <Text style={styles.greeting}>Good morning</Text>
+            <Text style={styles.eyebrow}>HEMOLINK</Text>
+
+            <Text style={styles.greeting}>
+              Good morning
+            </Text>
+
             <Text style={styles.headerSubtitle}>
               Your availability can help save a life.
             </Text>
@@ -244,24 +360,27 @@ export default function HomeScreen() {
             ]}
             onPress={() => router.push('/profile')}
           >
-            <Text style={styles.profileText}>P</Text>
+            <Text style={styles.profileText}>
+              {donor?.name?.charAt(0)?.toUpperCase() || 'P'}
+            </Text>
           </Pressable>
         </View>
 
-        {/* Availability */}
         <Pressable
           style={({ pressed }) => [
             styles.statusCard,
             pressed && styles.pressed,
           ]}
           onPress={toggleAvailability}
+          disabled={updatingAvailability}
         >
           <View style={styles.statusLeft}>
             <View style={styles.statusIcon}>
               <View
                 style={[
                   styles.statusIconDot,
-                  !isAvailable && styles.statusIconDotOffline,
+                  !isAvailable &&
+                    styles.statusIconDotOffline,
                 ]}
               />
             </View>
@@ -288,20 +407,23 @@ export default function HomeScreen() {
           <View
             style={[
               styles.statusPill,
-              !isAvailable && styles.statusPillOffline,
+              !isAvailable &&
+                styles.statusPillOffline,
             ]}
           >
             <View
               style={[
                 styles.statusDot,
-                !isAvailable && styles.statusDotOffline,
+                !isAvailable &&
+                  styles.statusDotOffline,
               ]}
             />
 
             <Text
               style={[
                 styles.statusPillText,
-                !isAvailable && styles.statusPillTextOffline,
+                !isAvailable &&
+                  styles.statusPillTextOffline,
               ]}
             >
               {isAvailable ? 'ONLINE' : 'OFFLINE'}
@@ -309,12 +431,12 @@ export default function HomeScreen() {
           </View>
         </Pressable>
 
-        {/* Emergency section */}
         <View style={styles.sectionHeader}>
           <View>
             <Text style={styles.sectionEyebrow}>
               NEEDS YOUR ATTENTION
             </Text>
+
             <Text style={styles.sectionTitle}>
               Emergency request
             </Text>
@@ -323,12 +445,14 @@ export default function HomeScreen() {
           {request && (
             <View style={styles.liveBadge}>
               <View style={styles.liveDot} />
-              <Text style={styles.liveText}>LIVE</Text>
+
+              <Text style={styles.liveText}>
+                LIVE
+              </Text>
             </View>
           )}
         </View>
 
-        {/* Loading */}
         {loadingRequest && (
           <View style={styles.stateCard}>
             <ActivityIndicator
@@ -341,16 +465,17 @@ export default function HomeScreen() {
             </Text>
 
             <Text style={styles.stateSubtitle}>
-              Connecting to the RedSync network...
+              Connecting to the HemoLink network...
             </Text>
           </View>
         )}
 
-        {/* Backend error */}
         {!loadingRequest && requestError && (
           <View style={styles.stateCard}>
             <View style={styles.stateIconError}>
-              <Text style={styles.stateIconText}>!</Text>
+              <Text style={styles.stateIconText}>
+                !
+              </Text>
             </View>
 
             <Text style={styles.stateTitle}>
@@ -368,174 +493,198 @@ export default function HomeScreen() {
               ]}
               onPress={loadEmergencyRequest}
             >
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>
+                Try again
+              </Text>
             </Pressable>
           </View>
         )}
 
-        {/* No active request */}
-        {!loadingRequest && !requestError && !request && (
-          <View style={styles.stateCard}>
-            <View style={styles.stateIconNeutral}>
-              <Text style={styles.stateIconText}>✓</Text>
-            </View>
+        {!loadingRequest &&
+          !requestError &&
+          !request && (
+            <View style={styles.stateCard}>
+              <View style={styles.stateIconNeutral}>
+                <Text style={styles.stateIconText}>
+                  ✓
+                </Text>
+              </View>
 
-            <Text style={styles.stateTitle}>
-              No active emergency requests
-            </Text>
+              <Text style={styles.stateTitle}>
+                No active emergency requests
+              </Text>
 
-            <Text style={styles.stateSubtitle}>
-              You're all set. We'll show a request here when one
-              is available.
-            </Text>
+              <Text style={styles.stateSubtitle}>
+                You're all set. We'll show a request here
+                when one is available.
+              </Text>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.refreshButton,
-                pressed && styles.buttonPressed,
-              ]}
-              onPress={loadEmergencyRequest}
-            >
-              <Text style={styles.refreshText}>Refresh</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {/* Real emergency request */}
-        {!loadingRequest && !requestError && request && (
-          <View style={styles.requestCard}>
-            <View style={styles.requestTop}>
-              <View
-                style={getUrgencyStyle(request.urgency)}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.refreshButton,
+                  pressed && styles.buttonPressed,
+                ]}
+                onPress={loadEmergencyRequest}
               >
+                <Text style={styles.refreshText}>
+                  Refresh
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
+        {!loadingRequest &&
+          !requestError &&
+          request && (
+            <View style={styles.requestCard}>
+              <View style={styles.requestTop}>
                 <View
-                  style={[
-                    styles.urgentDot,
-                    request.urgency?.toLowerCase() !==
-                      'urgent' &&
+                  style={getUrgencyStyle(
+                    request.urgency,
+                  )}
+                >
+                  <View
+                    style={[
+                      styles.urgentDot,
                       request.urgency?.toLowerCase() !==
-                        'critical' &&
-                      styles.standardDot,
-                  ]}
-                />
+                        'urgent' &&
+                        request.urgency?.toLowerCase() !==
+                          'critical' &&
+                        styles.standardDot,
+                    ]}
+                  />
 
-                <Text
-                  style={getUrgencyTextStyle(request.urgency)}
-                >
-                  {getUrgencyLabel(request.urgency)}
-                </Text>
+                  <Text
+                    style={getUrgencyTextStyle(
+                      request.urgency,
+                    )}
+                  >
+                    {getUrgencyLabel(
+                      request.urgency,
+                    )}
+                  </Text>
+                </View>
+
+                <View style={styles.distanceBadge}>
+                  <Text style={styles.distanceText}>
+                    {request.current_radius_km} km radius
+                  </Text>
+                </View>
               </View>
 
-              <View style={styles.distanceBadge}>
-                <Text style={styles.distanceText}>
-                  {request.current_radius_km} km radius
-                </Text>
+              <View style={styles.bloodRow}>
+                <View style={styles.bloodCircle}>
+                  <Text style={styles.bloodGroup}>
+                    {request.blood_group_needed}
+                  </Text>
+                </View>
+
+                <View style={styles.bloodCopy}>
+                  <Text style={styles.requestTitle}>
+                    Blood donation needed
+                  </Text>
+
+                  <Text style={styles.hospital}>
+                    {request.hospital_name}
+                  </Text>
+
+                  <Text style={styles.location}>
+                    Bengaluru
+                  </Text>
+                </View>
               </View>
+
+              <View style={styles.infoGrid}>
+                <View style={styles.infoItem}>
+                  <Text style={styles.infoLabel}>
+                    UNITS
+                  </Text>
+
+                  <Text style={styles.infoValue}>
+                    {request.units_needed}
+                  </Text>
+
+                  <Text style={styles.infoHint}>
+                    required
+                  </Text>
+                </View>
+
+                <View style={styles.infoDivider} />
+
+                <View style={styles.infoItem}>
+                  <Text style={styles.infoLabel}>
+                    ETA
+                  </Text>
+
+                  <Text style={styles.infoValue}>
+                    {request.eta_window_minutes} min
+                  </Text>
+
+                  <Text style={styles.infoHint}>
+                    response
+                  </Text>
+                </View>
+
+                <View style={styles.infoDivider} />
+
+                <View style={styles.infoItem}>
+                  <Text style={styles.infoLabel}>
+                    STATUS
+                  </Text>
+
+                  <Text
+                    style={[
+                      styles.infoValue,
+                      styles.statusValue,
+                    ]}
+                  >
+                    {request.status.toUpperCase()}
+                  </Text>
+
+                  <Text style={styles.infoHint}>
+                    live
+                  </Text>
+                </View>
+              </View>
+
+              {request.notes ? (
+                <View style={styles.notesBox}>
+                  <Text style={styles.notesLabel}>
+                    NOTE
+                  </Text>
+
+                  <Text style={styles.notesText}>
+                    {request.notes}
+                  </Text>
+                </View>
+              ) : null}
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.respondButton,
+                  pressed && styles.buttonPressed,
+                ]}
+                onPress={openRequest}
+              >
+                <View>
+                  <Text style={styles.respondEyebrow}>
+                    EMERGENCY RESPONSE
+                  </Text>
+
+                  <Text style={styles.respondText}>
+                    View request
+                  </Text>
+                </View>
+
+                <View style={styles.arrowCircle}>
+                  <Text style={styles.respondArrow}>
+                    →
+                  </Text>
+                </View>
+              </Pressable>
             </View>
+          )}
 
-            <View style={styles.bloodRow}>
-              <View style={styles.bloodCircle}>
-                <Text style={styles.bloodGroup}>
-                  {request.blood_group_needed}
-                </Text>
-              </View>
-
-              <View style={styles.bloodCopy}>
-                <Text style={styles.requestTitle}>
-                  Blood donation needed
-                </Text>
-
-                <Text style={styles.hospital}>
-                  {request.hospital_name}
-                </Text>
-
-                <Text style={styles.location}>
-                  Bengaluru
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.infoGrid}>
-              <View style={styles.infoItem}>
-                <Text style={styles.infoLabel}>UNITS</Text>
-
-                <Text style={styles.infoValue}>
-                  {request.units_needed}
-                </Text>
-
-                <Text style={styles.infoHint}>
-                  required
-                </Text>
-              </View>
-
-              <View style={styles.infoDivider} />
-
-              <View style={styles.infoItem}>
-                <Text style={styles.infoLabel}>ETA</Text>
-
-                <Text style={styles.infoValue}>
-                  {request.eta_window_minutes} min
-                </Text>
-
-                <Text style={styles.infoHint}>
-                  response
-                </Text>
-              </View>
-
-              <View style={styles.infoDivider} />
-
-              <View style={styles.infoItem}>
-                <Text style={styles.infoLabel}>STATUS</Text>
-
-                <Text
-                  style={[
-                    styles.infoValue,
-                    styles.statusValue,
-                  ]}
-                >
-                  {request.status.toUpperCase()}
-                </Text>
-
-                <Text style={styles.infoHint}>
-                  live
-                </Text>
-              </View>
-            </View>
-
-            {request.notes ? (
-              <View style={styles.notesBox}>
-                <Text style={styles.notesLabel}>NOTE</Text>
-                <Text style={styles.notesText}>
-                  {request.notes}
-                </Text>
-              </View>
-            ) : null}
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.respondButton,
-                pressed && styles.buttonPressed,
-              ]}
-              onPress={openRequest}
-            >
-              <View>
-                <Text style={styles.respondEyebrow}>
-                  EMERGENCY RESPONSE
-                </Text>
-
-                <Text style={styles.respondText}>
-                  View request
-                </Text>
-              </View>
-
-              <View style={styles.arrowCircle}>
-                <Text style={styles.respondArrow}>→</Text>
-              </View>
-            </Pressable>
-          </View>
-        )}
-
-        {/* Impact */}
         <View style={styles.sectionHeader}>
           <View>
             <Text style={styles.sectionEyebrow}>
@@ -552,13 +701,14 @@ export default function HomeScreen() {
           <View style={styles.statCard}>
             <View style={styles.statTop}>
               <Text style={styles.statNumber}>
-                {String(donor?.total_donations ?? 0).padStart(
-                  2,
-                  '0',
-                )}
+                {String(
+                  donor?.total_donations ?? 0,
+                ).padStart(2, '0')}
               </Text>
 
-              <Text style={styles.statMark}>+</Text>
+              <Text style={styles.statMark}>
+                +
+              </Text>
             </View>
 
             <Text style={styles.statLabel}>
@@ -577,7 +727,9 @@ export default function HomeScreen() {
                   : 0}
               </Text>
 
-              <Text style={styles.statMark}>+</Text>
+              <Text style={styles.statMark}>
+                +
+              </Text>
             </View>
 
             <Text style={styles.statLabel}>
@@ -593,7 +745,9 @@ export default function HomeScreen() {
                 )}
               </Text>
 
-              <Text style={styles.statMark}>%</Text>
+              <Text style={styles.statMark}>
+                %
+              </Text>
             </View>
 
             <Text style={styles.statLabel}>
@@ -607,7 +761,6 @@ export default function HomeScreen() {
           currently does not provide a lives-helped count.
         </Text>
 
-        {/* Verified donor */}
         <Pressable
           style={({ pressed }) => [
             styles.verifiedCard,
@@ -630,7 +783,9 @@ export default function HomeScreen() {
               </Text>
 
               <View style={styles.verifiedBadge}>
-                <Text style={styles.verifiedBadgeText}>
+                <Text
+                  style={styles.verifiedBadgeText}
+                >
                   {donor?.is_verified
                     ? 'TRUSTED'
                     : 'PENDING'}
@@ -645,20 +800,25 @@ export default function HomeScreen() {
             </Text>
           </View>
 
-          <Text style={styles.verifiedArrow}>›</Text>
+          <Text style={styles.verifiedArrow}>
+            ›
+          </Text>
         </Pressable>
       </ScrollView>
 
       <BottomNav activeTab="home" />
 
-      {/* HemoBot floating assistant */}
       <Animated.View
         style={[
           styles.hemoBotContainer,
           {
             transform: [
-              { translateX: hemoBotTranslateX },
-              { translateY: hemoBotTranslateY },
+              {
+                translateX: hemoBotTranslateX,
+              },
+              {
+                translateY: hemoBotTranslateY,
+              },
             ],
           },
         ]}
