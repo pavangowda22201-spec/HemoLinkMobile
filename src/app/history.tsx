@@ -1,134 +1,371 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import BottomNav from '../components/BottomNav';
+import { apiGet } from '../services/api';
+
+const getErrorMessage = (error: unknown) => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return 'Something went wrong while loading your donation history.';
+};
+
+type Donor = {
+  id: string;
+  blood_group: string;
+};
+
+type Acceptance = {
+  id: string;
+  request_id: string;
+  donor_id: string;
+  units_fulfilled: number;
+  status: string;
+  accepted_at: string;
+  eta_deadline?: string | null;
+  resolved_at?: string | null;
+};
+
+type EmergencyRequest = {
+  id: string;
+  hospital_name: string;
+  blood_group_needed: string;
+  units_needed: number;
+  fulfilled_units: number;
+  urgency: string;
+  status: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  created_at?: string | null;
+};
+
+type Donation = {
+  id: string;
+  hospitalName: string;
+  bloodGroup: string;
+  units: number;
+  date: string;
+  sortDate: string;
+  location: string;
+};
+
+const formatDate = (value: string) => {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return 'Date unavailable';
+  }
+
+  return date.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const formatLocation = (
+  latitude?: number | null,
+  longitude?: number | null,
+) => {
+  if (
+    typeof latitude !== 'number' ||
+    typeof longitude !== 'number'
+  ) {
+    return 'Location unavailable';
+  }
+
+  return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+};
 
 export default function HistoryScreen() {
-  return (
-    <View style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.eyebrow}>REDSYNC</Text>
-        <Text style={styles.title}>Donation History</Text>
-        <Text style={styles.subtitle}>
-          A record of the lives you've helped.
-        </Text>
+  const [donations, setDonations] = useState<Donation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
 
-        <View style={styles.summaryCard}>
-          <View>
-            <Text style={styles.summaryLabel}>TOTAL DONATIONS</Text>
-            <Text style={styles.summaryNumber}>4</Text>
-          </View>
+  const loadHistory = useCallback(async () => {
+    try {
+      setError('');
 
-          <View style={styles.summaryIcon}>
-            <Text style={styles.summaryIconText}>♡</Text>
-          </View>
-        </View>
+      let donor: Donor | null = null;
 
-        <Text style={styles.sectionTitle}>Recent donations</Text>
+      try {
+        donor = await apiGet<Donor>('/donors/me');
+      } catch {
+        const storedDonor = await AsyncStorage.getItem('redsync_donor');
 
-        <View style={styles.donationCard}>
-          <View style={styles.cardTop}>
-            <View>
-              <Text style={styles.hospitalName}>City Care Hospital</Text>
-              <Text style={styles.date}>16 September 2026</Text>
-            </View>
+        if (storedDonor) {
+          donor = JSON.parse(storedDonor);
+        }
+      }
 
-            <View style={styles.completedBadge}>
-              <Text style={styles.completedText}>COMPLETED</Text>
-            </View>
-          </View>
+      if (!donor?.id) {
+        setDonations([]);
+        return;
+      }
 
-          <View style={styles.divider} />
+      const acceptances = await apiGet<Acceptance[]>(
+        `/acceptances/donor/${donor.id}`,
+      );
 
-          <View style={styles.detailsRow}>
-            <View>
-              <Text style={styles.detailLabel}>BLOOD GROUP</Text>
-              <Text style={styles.detailValue}>O+</Text>
-            </View>
+      const fulfilledAcceptances = acceptances.filter(
+        (acceptance) =>
+          acceptance.status.toLowerCase() === 'fulfilled',
+      );
 
-            <View>
-              <Text style={styles.detailLabel}>UNITS</Text>
-              <Text style={styles.detailValue}>2 units</Text>
-            </View>
+      const historyResults = await Promise.all(
+        fulfilledAcceptances.map(async (acceptance) => {
+          try {
+            const request = await apiGet<EmergencyRequest>(
+              `/requests/${acceptance.request_id}`,
+            );
 
-            <View>
-              <Text style={styles.detailLabel}>LOCATION</Text>
-              <Text style={styles.detailValue}>Bengaluru</Text>
-            </View>
-          </View>
-        </View>
+            const sortDate =
+              acceptance.resolved_at ||
+              acceptance.accepted_at;
 
-        <View style={styles.donationCard}>
-          <View style={styles.cardTop}>
-            <View>
-              <Text style={styles.hospitalName}>St. Mary's Medical Center</Text>
-              <Text style={styles.date}>22 July 2026</Text>
-            </View>
+            return {
+              id: acceptance.id,
+              hospitalName: request.hospital_name,
 
-            <View style={styles.completedBadge}>
-              <Text style={styles.completedText}>COMPLETED</Text>
-            </View>
-          </View>
+              // IMPORTANT:
+              // This is the donor's blood group.
+              // Do not use request.blood_group_needed here.
+              bloodGroup: donor.blood_group,
 
-          <View style={styles.divider} />
+              units: acceptance.units_fulfilled,
+              date: formatDate(sortDate),
+              sortDate,
+              location: formatLocation(
+                request.latitude,
+                request.longitude,
+              ),
+            };
+          } catch {
+            return null;
+          }
+        }),
+      );
 
-          <View style={styles.detailsRow}>
-            <View>
-              <Text style={styles.detailLabel}>BLOOD GROUP</Text>
-              <Text style={styles.detailValue}>O+</Text>
-            </View>
+      const validDonations = historyResults.filter(
+        (donation): donation is Donation => donation !== null,
+      );
 
-            <View>
-              <Text style={styles.detailLabel}>UNITS</Text>
-              <Text style={styles.detailValue}>1 unit</Text>
-            </View>
+      validDonations.sort(
+        (a, b) =>
+          new Date(b.sortDate).getTime() -
+          new Date(a.sortDate).getTime(),
+      );
 
-            <View>
-              <Text style={styles.detailLabel}>LOCATION</Text>
-              <Text style={styles.detailValue}>Bengaluru</Text>
-            </View>
-          </View>
-        </View>
+      setDonations(validDonations);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setDonations([]);
+    }
+  }, []);
 
-        <View style={styles.donationCard}>
-          <View style={styles.cardTop}>
-            <View>
-              <Text style={styles.hospitalName}>Bangalore Medical Institute</Text>
-              <Text style={styles.date}>11 May 2026</Text>
-            </View>
+  useEffect(() => {
+    const initialize = async () => {
+      setLoading(true);
+      await loadHistory();
+      setLoading(false);
+    };
 
-            <View style={styles.completedBadge}>
-              <Text style={styles.completedText}>COMPLETED</Text>
-            </View>
-          </View>
+    initialize();
+  }, [loadHistory]);
 
-          <View style={styles.divider} />
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadHistory();
+    setRefreshing(false);
+  };
 
-          <View style={styles.detailsRow}>
-            <View>
-              <Text style={styles.detailLabel}>BLOOD GROUP</Text>
-              <Text style={styles.detailValue}>O+</Text>
-            </View>
+  const totalUnits = donations.reduce(
+    (total, donation) => total + donation.units,
+    0,
+  );
 
-            <View>
-              <Text style={styles.detailLabel}>UNITS</Text>
-              <Text style={styles.detailValue}>1 unit</Text>
-            </View>
-
-            <View>
-              <Text style={styles.detailLabel}>LOCATION</Text>
-              <Text style={styles.detailValue}>Bengaluru</Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.footerCard}>
-          <Text style={styles.footerTitle}>Every donation matters.</Text>
-          <Text style={styles.footerText}>
-            Your contribution can help someone when they need it most.
+  if (loading) {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" />
+          <Text style={styles.loadingText}>
+            Loading donation history...
           </Text>
         </View>
+
+        <BottomNav activeTab="history" />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <Text style={styles.title}>Donation History</Text>
+          <Text style={styles.subtitle}>
+            Your completed blood donations
+          </Text>
+        </View>
+
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryNumber}>
+              {donations.length}
+            </Text>
+
+            <Text style={styles.summaryLabel}>
+              Donations
+            </Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryNumber}>
+              {totalUnits}
+            </Text>
+
+            <Text style={styles.summaryLabel}>
+              Units
+            </Text>
+          </View>
+        </View>
+
+        {error ? (
+          <View style={styles.errorCard}>
+            <Text style={styles.errorTitle}>
+              Unable to load history
+            </Text>
+
+            <Text style={styles.errorText}>
+              {error}
+            </Text>
+
+            <Text
+              style={styles.retryText}
+              onPress={loadHistory}
+            >
+              Try again
+            </Text>
+          </View>
+        ) : donations.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIcon}>
+              <Text style={styles.emptyIconText}>+</Text>
+            </View>
+
+            <Text style={styles.emptyTitle}>
+              No donations yet
+            </Text>
+
+            <Text style={styles.emptyText}>
+              Your completed blood donations will appear here.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.historyList}>
+            {donations.map((donation) => (
+              <View
+                key={donation.id}
+                style={styles.donationCard}
+              >
+                <View style={styles.cardTop}>
+                  <View style={styles.bloodBadge}>
+                    <Text style={styles.bloodBadgeText}>
+                      {donation.bloodGroup}
+                    </Text>
+                  </View>
+
+                  <View style={styles.dateContainer}>
+                    <Text style={styles.dateLabel}>
+                      Donated
+                    </Text>
+
+                    <Text style={styles.date}>
+                      {donation.date}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.cardDivider} />
+
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>
+                    Hospital
+                  </Text>
+
+                  <Text
+                    style={styles.infoValue}
+                    numberOfLines={2}
+                  >
+                    {donation.hospitalName}
+                  </Text>
+                </View>
+
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>
+                    Blood group
+                  </Text>
+
+                  <Text style={styles.infoValue}>
+                    {donation.bloodGroup}
+                  </Text>
+                </View>
+
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>
+                    Units
+                  </Text>
+
+                  <Text style={styles.infoValue}>
+                    {donation.units}
+                  </Text>
+                </View>
+
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>
+                    Location
+                  </Text>
+
+                  <Text
+                    style={styles.infoValue}
+                    numberOfLines={1}
+                  >
+                    {donation.location}
+                  </Text>
+                </View>
+
+                <View style={styles.completedBadge}>
+                  <Text style={styles.completedText}>
+                    ✓ Completed
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
 
       <BottomNav activeTab="history" />
@@ -137,168 +374,238 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    backgroundColor: '#F8F5F1',
+    backgroundColor: '#F8F6F2',
   },
 
-  scrollContent: {
-    paddingHorizontal: 22,
-    paddingTop: 32,
-    paddingBottom: 120,
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 110,
   },
 
-  eyebrow: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 2,
-    color: '#C62630',
+  header: {
+    marginBottom: 20,
   },
 
   title: {
-    marginTop: 8,
-    fontSize: 30,
-    fontWeight: '900',
-    color: '#292625',
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#171717',
+    letterSpacing: -0.5,
   },
 
   subtitle: {
-    marginTop: 6,
-    fontSize: 12,
-    lineHeight: 18,
-    color: '#817A76',
+    marginTop: 5,
+    fontSize: 14,
+    color: '#777777',
   },
 
   summaryCard: {
-    marginTop: 24,
-    padding: 20,
-    borderRadius: 20,
-    backgroundColor: '#C62630',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingVertical: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#ECEAE6',
   },
 
-  summaryLabel: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    color: 'rgba(255,255,255,0.75)',
+  summaryItem: {
+    flex: 1,
+    alignItems: 'center',
   },
 
   summaryNumber: {
-    marginTop: 3,
-    fontSize: 38,
-    fontWeight: '900',
-    color: '#FFFFFF',
+    fontSize: 25,
+    fontWeight: '800',
+    color: '#B91C1C',
   },
 
-  summaryIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.16)',
+  summaryLabel: {
+    marginTop: 4,
+    fontSize: 13,
+    color: '#777777',
+    fontWeight: '600',
   },
 
-  summaryIconText: {
-    fontSize: 27,
-    color: '#FFFFFF',
+  divider: {
+    width: 1,
+    height: 38,
+    backgroundColor: '#E5E2DE',
   },
 
-  sectionTitle: {
-    marginTop: 28,
-    marginBottom: 12,
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#292625',
+  historyList: {
+    gap: 14,
   },
 
   donationCard: {
-    marginBottom: 12,
-    padding: 17,
-    borderRadius: 18,
-    backgroundColor: '#FFFDFC',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#E3DCD7',
+    borderColor: '#ECEAE6',
   },
 
   cardTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: 'center',
   },
 
-  hospitalName: {
-    maxWidth: 205,
-    fontSize: 15,
+  bloodBadge: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#FDECEC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  bloodBadgeText: {
+    fontSize: 16,
     fontWeight: '800',
-    color: '#292625',
+    color: '#B91C1C',
+  },
+
+  dateContainer: {
+    flex: 1,
+    marginLeft: 14,
+  },
+
+  dateLabel: {
+    fontSize: 12,
+    color: '#8A8A8A',
+    fontWeight: '600',
   },
 
   date: {
-    marginTop: 4,
-    fontSize: 10,
-    color: '#817A76',
+    marginTop: 3,
+    fontSize: 16,
+    color: '#202020',
+    fontWeight: '700',
+  },
+
+  cardDivider: {
+    height: 1,
+    backgroundColor: '#EEECE8',
+    marginVertical: 16,
+  },
+
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 10,
+  },
+
+  infoLabel: {
+    width: 90,
+    fontSize: 13,
+    color: '#888888',
+    fontWeight: '600',
+  },
+
+  infoValue: {
+    flex: 1,
+    fontSize: 14,
+    color: '#202020',
+    fontWeight: '600',
   },
 
   completedBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: '#F7E4E5',
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: '#EAF7EE',
   },
 
   completedText: {
-    fontSize: 7,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    color: '#C62630',
-  },
-
-  divider: {
-    height: 1,
-    marginVertical: 15,
-    backgroundColor: '#E9E3DF',
-  },
-
-  detailsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-
-  detailLabel: {
-    fontSize: 7,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    color: '#9A928D',
-  },
-
-  detailValue: {
-    marginTop: 4,
     fontSize: 12,
+    fontWeight: '700',
+    color: '#257A3E',
+  },
+
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 42,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#ECEAE6',
+  },
+
+  emptyIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#FDECEC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+
+  emptyIconText: {
+    fontSize: 30,
+    fontWeight: '300',
+    color: '#B91C1C',
+  },
+
+  emptyTitle: {
+    fontSize: 19,
     fontWeight: '800',
-    color: '#292625',
+    color: '#202020',
   },
 
-  footerCard: {
+  emptyText: {
     marginTop: 8,
-    padding: 18,
-    borderRadius: 18,
-    backgroundColor: '#F1E8E4',
-  },
-
-  footerTitle: {
     fontSize: 14,
-    fontWeight: '900',
-    color: '#292625',
+    lineHeight: 21,
+    textAlign: 'center',
+    color: '#777777',
   },
 
-  footerText: {
-    marginTop: 5,
-    fontSize: 11,
-    lineHeight: 17,
-    color: '#817A76',
+  errorCard: {
+    backgroundColor: '#FFF4F4',
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#F2CACA',
+  },
+
+  errorTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#A61B1B',
+  },
+
+  errorText: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#6F3030',
+  },
+
+  retryText: {
+    marginTop: 14,
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
+
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 80,
+  },
+
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#777777',
   },
 });
