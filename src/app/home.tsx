@@ -183,12 +183,15 @@ export default function HomeScreen() {
     setRequestError(false);
 
     try {
-      const response = await apiGet<EmergencyRequest[]>(
-        '/requests/',
-      );
+     const response = await apiGet<
+  EmergencyRequest[] | { value: EmergencyRequest[]; Count: number }
+>('/requests/');
 
-      const requests = Array.isArray(response) ? response : [];
-
+const requests = Array.isArray(response)
+  ? response
+  : Array.isArray(response.value)
+    ? response.value
+    : [];
       const activeRequest = requests.find(
         (item) =>
           item.status === 'open' ||

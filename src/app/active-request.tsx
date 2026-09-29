@@ -86,7 +86,7 @@ export default function ActiveRequestScreen() {
     };
   }, [acceptance?.id, completed, currentStep]);
 
-  async function loadActiveRequest() {
+    async function loadActiveRequest() {
     try {
       setLoading(true);
 
@@ -101,40 +101,17 @@ export default function ActiveRequestScreen() {
       const donorData: Donor = JSON.parse(savedDonor);
       setDonor(donorData);
 
-      if (!params.requestId) {
-        Alert.alert(
-          'Request unavailable',
-          'No emergency request was supplied.',
-        );
-        router.replace('/home');
-        return;
-      }
+      const activeResponse = await apiGet<{
+        request: RequestData;
+        acceptance: Acceptance;
+      }>('/requests/donor/active');
 
-      const requestData = await apiGet<RequestData>(
-        `/requests/${params.requestId}`,
-      );
+      setRequest(activeResponse.request);
+      setAcceptance(activeResponse.acceptance);
 
-      setRequest(requestData);
-
-      const acceptanceResponse = await apiGet<Acceptance[]>(
-        `/requests/${params.requestId}/acceptances`,
-      );
-
-      const acceptanceList = Array.isArray(acceptanceResponse)
-        ? acceptanceResponse
-        : [];
-
-      const myAcceptance = acceptanceList.find(
-        (item) => item.donor_id === donorData.id,
-      );
-
-      if (myAcceptance) {
-        setAcceptance(myAcceptance);
-
-        if (myAcceptance.status === 'fulfilled') {
-          setCompleted(true);
-          setCurrentStep(3);
-        }
+      if (activeResponse.acceptance.status === 'fulfilled') {
+        setCompleted(true);
+        setCurrentStep(3);
       }
     } catch (error) {
       console.error('Active request load error:', error);
@@ -149,28 +126,24 @@ export default function ActiveRequestScreen() {
   }
 
   async function checkHospitalConfirmation() {
-    if (!acceptance?.id || completed || !request?.id) {
+    if (!acceptance?.id || completed) {
       return;
     }
 
     try {
-      const acceptanceResponse = await apiGet<Acceptance[]>(
-        `/requests/${request.id}/acceptances`,
-      );
+      const activeResponse = await apiGet<{
+        request: RequestData;
+        acceptance: Acceptance;
+      }>('/requests/donor/active');
 
-      const acceptanceList = Array.isArray(acceptanceResponse)
-        ? acceptanceResponse
-        : [];
-
-      const updatedAcceptance = acceptanceList.find(
-        (item) => item.id === acceptance.id,
-      );
+      const updatedAcceptance = activeResponse.acceptance;
 
       if (!updatedAcceptance) {
         return;
       }
 
       setAcceptance(updatedAcceptance);
+      setRequest(activeResponse.request);
 
       if (updatedAcceptance.status === 'fulfilled') {
         setCompleted(true);

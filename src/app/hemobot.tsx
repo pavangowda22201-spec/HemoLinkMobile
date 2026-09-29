@@ -1,15 +1,15 @@
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import {
-    Animated,
-    Dimensions,
-    Easing,
-    Pressable,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  Animated,
+  Dimensions,
+  Easing,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -151,13 +151,16 @@ export default function HemoBotScreen() {
     outputRange: ['0deg', '360deg'],
   });
 
+  function showDonationInfo() {
+    return;
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
         <View style={styles.header}>
           <Pressable
             style={styles.backButton}
@@ -167,19 +170,26 @@ export default function HemoBotScreen() {
           </Pressable>
 
           <View>
-            <Text style={styles.eyebrow}>REDSYNC ASSISTANT</Text>
-            <Text style={styles.headerTitle}>HemoBot</Text>
+            <Text style={styles.eyebrow}>HEMOLINK ASSISTANT</Text>
+
+            <Text style={styles.headerTitle}>
+              HemoBot
+            </Text>
           </View>
 
           <View style={styles.onlineBadge}>
             <View style={styles.onlineDot} />
-            <Text style={styles.onlineText}>ONLINE</Text>
+
+            <Text style={styles.onlineText}>
+              ONLINE
+            </Text>
           </View>
         </View>
 
-        {/* Hero */}
         <View style={styles.hero}>
-          <Text style={styles.heroSmall}>YOUR BLOOD RESPONSE</Text>
+          <Text style={styles.heroSmall}>
+            YOUR BLOOD RESPONSE
+          </Text>
 
           <Text style={styles.heroTitle}>
             Smart help when
@@ -189,10 +199,9 @@ export default function HemoBotScreen() {
 
           <Text style={styles.heroDescription}>
             I can guide you through donations, emergency requests,
-            navigation and RedSync features.
+            navigation and HemoLink features.
           </Text>
 
-          {/* Bot stage */}
           <View style={styles.botStage}>
             <Animated.View
               style={[
@@ -217,39 +226,19 @@ export default function HemoBotScreen() {
               ]}
             />
 
-            <View
-              style={[
-                styles.particle,
-                styles.particleOne,
-              ]}
-            >
+            <View style={[styles.particle, styles.particleOne]}>
               <View style={styles.particleDot} />
             </View>
 
-            <View
-              style={[
-                styles.particle,
-                styles.particleTwo,
-              ]}
-            >
+            <View style={[styles.particle, styles.particleTwo]}>
               <View style={styles.particleDot} />
             </View>
 
-            <View
-              style={[
-                styles.particle,
-                styles.particleThree,
-              ]}
-            >
+            <View style={[styles.particle, styles.particleThree]}>
               <View style={styles.particleDot} />
             </View>
 
-            <View
-              style={[
-                styles.particle,
-                styles.particleFour,
-              ]}
-            >
+            <View style={[styles.particle, styles.particleFour]}>
               <View style={styles.particleDot} />
             </View>
 
@@ -261,7 +250,6 @@ export default function HemoBotScreen() {
                 },
               ]}
             >
-              {/* Antenna */}
               <View style={styles.antennaStem} />
 
               <Animated.View
@@ -274,7 +262,6 @@ export default function HemoBotScreen() {
                 ]}
               />
 
-              {/* Head */}
               <View style={styles.head}>
                 <View style={styles.headHighlight} />
 
@@ -318,10 +305,8 @@ export default function HemoBotScreen() {
                 </View>
               </View>
 
-              {/* Neck */}
               <View style={styles.neck} />
 
-              {/* Body */}
               <View style={styles.body}>
                 <View style={styles.shoulderLeft} />
                 <View style={styles.shoulderRight} />
@@ -341,20 +326,20 @@ export default function HemoBotScreen() {
                     <View style={styles.dropHighlight} />
                   </View>
 
-                  <Text style={styles.coreText}>RS</Text>
+                  <Text style={styles.coreText}>
+                    HL
+                  </Text>
                 </View>
 
                 <View style={styles.bodyLineOne} />
                 <View style={styles.bodyLineTwo} />
               </View>
 
-              {/* Arms */}
               <View style={styles.armLeft} />
               <View style={styles.armRight} />
             </Animated.View>
           </View>
 
-          {/* Speech */}
           <View style={styles.speech}>
             <View style={styles.speechTail} />
 
@@ -364,23 +349,27 @@ export default function HemoBotScreen() {
                 <View style={styles.miniEye} />
               </View>
 
-              <Text style={styles.speechLabel}>HEMOBOT</Text>
+              <Text style={styles.speechLabel}>
+                HEMOBOT
+              </Text>
             </View>
 
             <Text style={styles.speechText}>
-              Hey! I’m HemoBot 👋
+              Hey! I am HemoBot.
             </Text>
 
             <Text style={styles.speechSub}>
-              Ask me anything about your RedSync journey.
+              I can help you navigate your HemoLink donor journey.
             </Text>
           </View>
         </View>
 
-        {/* Capabilities */}
         <View style={styles.sectionHeader}>
           <View>
-            <Text style={styles.sectionEyebrow}>SMART SUPPORT</Text>
+            <Text style={styles.sectionEyebrow}>
+              SMART SUPPORT
+            </Text>
+
             <Text style={styles.sectionTitle}>
               What can I help with?
             </Text>
@@ -388,14 +377,23 @@ export default function HemoBotScreen() {
 
           <View style={styles.livePill}>
             <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE</Text>
+
+            <Text style={styles.liveText}>
+              LIVE
+            </Text>
           </View>
         </View>
 
         <View style={styles.cards}>
-          <Pressable style={styles.card}>
+          <Pressable
+            style={styles.card}
+            onPress={showDonationInfo}
+            android_ripple={{ color: '#F3E1E4' }}
+          >
             <View style={[styles.cardIcon, styles.redIcon]}>
-              <Text style={styles.cardEmoji}>🩸</Text>
+              <Text style={styles.cardSymbol}>
+                +
+              </Text>
             </View>
 
             <View style={styles.cardContent}>
@@ -404,16 +402,25 @@ export default function HemoBotScreen() {
               </Text>
 
               <Text style={styles.cardDescription}>
-                Learn how donating blood works and when you can donate.
+                Learn about donation eligibility, preparation and
+                the response journey.
               </Text>
             </View>
 
-            <Text style={styles.arrow}>›</Text>
+            <Text style={styles.arrow}>
+              ›
+            </Text>
           </Pressable>
 
-          <Pressable style={styles.card}>
+          <Pressable
+            style={styles.card}
+            onPress={() => router.push('/requests')}
+            android_ripple={{ color: '#ECE9E7' }}
+          >
             <View style={[styles.cardIcon, styles.darkIcon]}>
-              <Text style={styles.cardEmoji}>🚨</Text>
+              <Text style={styles.cardSymbol}>
+                !
+              </Text>
             </View>
 
             <View style={styles.cardContent}>
@@ -422,38 +429,49 @@ export default function HemoBotScreen() {
               </Text>
 
               <Text style={styles.cardDescription}>
-                Understand urgent blood requests and donor response.
+                View live emergency blood requests and respond to
+                nearby hospitals.
               </Text>
             </View>
 
-            <Text style={styles.arrow}>›</Text>
+            <Text style={styles.arrow}>
+              ›
+            </Text>
           </Pressable>
 
-          <Pressable style={styles.card}>
+          <Pressable
+            style={styles.card}
+            onPress={() => router.push('/home')}
+            android_ripple={{ color: '#EEEAF0' }}
+          >
             <View style={[styles.cardIcon, styles.softIcon]}>
-              <Text style={styles.cardEmoji}>🧭</Text>
+              <Text style={styles.cardSymbol}>
+                H
+              </Text>
             </View>
 
             <View style={styles.cardContent}>
               <Text style={styles.cardTitle}>
-                Your RedSync app
+                Your HemoLink app
               </Text>
 
               <Text style={styles.cardDescription}>
-                Get help with your profile, requests, history and more.
+                Get help with your profile, availability, requests,
+                history and donor activity.
               </Text>
             </View>
 
-            <Text style={styles.arrow}>›</Text>
+            <Text style={styles.arrow}>
+              ›
+            </Text>
           </Pressable>
         </View>
 
-        {/* Footer */}
         <View style={styles.footer}>
           <View style={styles.footerLine} />
 
           <Text style={styles.footerBrand}>
-            HEMOBOT • REDSYNC
+            HEMOBOT • HEMOLINK
           </Text>
 
           <Text style={styles.footerText}>
@@ -1019,8 +1037,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEEAF0',
   },
 
-  cardEmoji: {
-    fontSize: 21,
+  cardSymbol: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#A51D2D',
   },
 
   cardContent: {

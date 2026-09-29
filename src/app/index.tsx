@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import {
@@ -59,8 +60,22 @@ export default function SplashScreen() {
     pulseAnimation.start();
     rotateAnimation.start();
 
+    const checkSession = async () => {
+      try {
+        const token = await AsyncStorage.getItem('hemolink_access_token');
+
+        if (token) {
+          router.replace('/home');
+        } else {
+          router.replace('/explore');
+        }
+      } catch {
+        router.replace('/explore');
+      }
+    };
+
     const timer = setTimeout(() => {
-      router.replace('/explore');
+      checkSession();
     }, 3000);
 
     return () => {
