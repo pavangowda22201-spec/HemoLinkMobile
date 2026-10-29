@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+import * as Location from 'expo-location';
 import {
   ActivityIndicator,
   Alert,
+ Linking,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -13,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
-import { apiGet } from '../services/api';
+import { apiGet, apiPatch, apiPost } from '../services/api';
 
 type RequestData = {
   id: string;
@@ -50,6 +52,7 @@ type Acceptance = {
   units_fulfilled?: number;
   status: string;
   accepted_at?: string;
+  arrived_at?: string | null;
   eta_deadline?: string;
   resolved_at?: string | null;
 };
@@ -86,6 +89,70 @@ export default function ActiveRequestScreen() {
     };
   }, [acceptance?.id, completed, currentStep]);
 
+  // Share foreground GPS while the donor is on the way.
+  useEffect(() => {
+    if (!acceptance?.id || completed || currentStep !== 1) {
+      return;
+    }
+
+    let cancelled = false;
+    let locationSubscription: Location.LocationSubscription | undefined;
+
+    async function sendLocation() {
+      try {
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+
+        if (cancelled) return;
+
+        await apiPatch('/donors/me/location', {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+      } catch (error) {
+        console.warn('Could not update donor location:', error);
+      }
+    }
+
+    async function startLocationSharing() {
+      // Permission is requested by startJourney while HemoLink is visible.
+      // Never launch Android's permission dialog from the Maps/background transition.
+      const permission = await Location.getForegroundPermissionsAsync();
+
+      if (cancelled) return;
+
+      if (permission.status !== 'granted') {
+        console.warn(
+          'Live donor tracking skipped because foreground location permission is not granted.',
+        );
+        return;
+      }
+
+      await sendLocation();
+
+      if (!cancelled) {
+        locationSubscription = await Location.watchPositionAsync({
+          accuracy: Location.Accuracy.High,
+          timeInterval: 3000,
+          distanceInterval: 5,
+        }, async (position) => {
+          if (cancelled) return;
+          await apiPatch('/donors/me/location', {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+        });
+      }
+    }
+
+    void startLocationSharing();
+
+    return () => {
+      cancelled = true;
+      locationSubscription?.remove();
+    };
+  }, [acceptance?.id, completed, currentStep]);
     async function loadActiveRequest() {
     try {
       setLoading(true);
@@ -101,17 +168,39 @@ export default function ActiveRequestScreen() {
       const donorData: Donor = JSON.parse(savedDonor);
       setDonor(donorData);
 
+      try {
+        const freshDonor = await apiGet<Donor>('/donors/me');
+        if (freshDonor) {
+          setDonor(freshDonor);
+          await AsyncStorage.setItem(
+            'redsync_donor',
+            JSON.stringify(freshDonor),
+          );
+          await AsyncStorage.setItem(
+            'redsync_availability',
+            String(freshDonor.is_available),
+          );
+        }
+      } catch (error) {
+        console.warn('Unable to refresh donor profile on screen load:', error);
+      }
+
       const activeResponse = await apiGet<{
         request: RequestData;
         acceptance: Acceptance;
       }>('/requests/donor/active');
 
       setRequest(activeResponse.request);
+      console.log('ACTIVE ACCEPTANCE:', activeResponse.acceptance.id, 'REQUEST:', activeResponse.request.id);
       setAcceptance(activeResponse.acceptance);
 
       if (activeResponse.acceptance.status === 'fulfilled') {
         setCompleted(true);
         setCurrentStep(3);
+      } else if (activeResponse.acceptance.arrived_at) {
+        setCurrentStep(2);
+      } else {
+        setCurrentStep(0);
       }
     } catch (error) {
       console.error('Active request load error:', error);
@@ -145,28 +234,28 @@ export default function ActiveRequestScreen() {
       setAcceptance(updatedAcceptance);
       setRequest(activeResponse.request);
 
-      if (updatedAcceptance.status === 'fulfilled') {
+      if (
+        updatedAcceptance.status === 'fulfilled' &&
+        !completed
+      ) {
         setCompleted(true);
         setCurrentStep(3);
 
-        if (donor) {
-          const updatedDonor: Donor = {
-            ...donor,
-            is_available: true,
-            total_donations: (donor.total_donations ?? 0) + 1,
-          };
-
-          await AsyncStorage.setItem(
-            'redsync_donor',
-            JSON.stringify(updatedDonor),
-          );
-
-          await AsyncStorage.setItem(
-            'redsync_availability',
-            'true',
-          );
-
-          setDonor(updatedDonor);
+        try {
+          const freshDonor = await apiGet<Donor>('/donors/me');
+          if (freshDonor) {
+            setDonor(freshDonor);
+            await AsyncStorage.setItem(
+              'redsync_donor',
+              JSON.stringify(freshDonor),
+            );
+            await AsyncStorage.setItem(
+              'redsync_availability',
+              String(freshDonor.is_available),
+            );
+          }
+        } catch (error) {
+          console.warn('Unable to refresh donor after confirmation:', error);
         }
 
         Alert.alert(
@@ -187,12 +276,118 @@ export default function ActiveRequestScreen() {
       );
     }
   }
-
-  function advanceStep() {
-    if (currentStep < 2) {
-      setCurrentStep((previous) => previous + 1);
-    }
+async function startJourney() {
+  if (!request) {
+    Alert.alert('Request unavailable', 'Hospital request details are not available.');
+    return;
   }
+
+  const rawLatitude: unknown = request.latitude;
+  const rawLongitude: unknown = request.longitude;
+  const latitude = Number(rawLatitude);
+  const longitude = Number(rawLongitude);
+
+  const hasCoordinates =
+    rawLatitude !== null &&
+    rawLatitude !== undefined &&
+    rawLatitude !== '' &&
+    rawLongitude !== null &&
+    rawLongitude !== undefined &&
+    rawLongitude !== '' &&
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    longitude >= -180 &&
+    longitude <= 180;
+
+  const hospitalName = request.hospital_name?.trim();
+  if (!hasCoordinates && !hospitalName) {
+    Alert.alert('Location unavailable', 'The hospital location is missing. Please contact the hospital.');
+    return;
+  }
+
+  const destination = hasCoordinates
+    ? `${latitude},${longitude}`
+    : hospitalName!;
+
+  const webUrl =
+    'https://www.google.com/maps/dir/?api=1&destination=' +
+    encodeURIComponent(destination) +
+    '&travelmode=driving&dir_action=navigate';
+
+  const openDirections = async () => {
+    try {
+      await Linking.openURL(webUrl);
+      setCurrentStep(1);
+    } catch (error) {
+      Alert.alert(
+        'Navigation unavailable',
+        error instanceof Error
+          ? error.message
+          : 'Could not open Google Maps or browser directions. Please try again.',
+      );
+    }
+  };
+
+  try {
+    let permission = await Location.getForegroundPermissionsAsync();
+
+    if (permission.status !== 'granted' && permission.canAskAgain) {
+      // Request while HemoLink is visible, before opening Google Maps.
+      permission = await Location.requestForegroundPermissionsAsync();
+    }
+
+    if (permission.status === 'granted') {
+      await openDirections();
+      return;
+    }
+
+    Alert.alert(
+      'Live tracking unavailable',
+      'Location permission is not enabled. You can still open navigation, but the hospital will not receive your live location.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue to Maps', onPress: () => { void openDirections(); } },
+      ],
+    );
+  } catch (permissionError) {
+    console.warn(
+      'Could not check foreground location permission before navigation:',
+      permissionError,
+    );
+
+    Alert.alert(
+      'Location permission unavailable',
+      'HemoLink could not check location permission. You can still open navigation, but live location sharing may not work.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue to Maps', onPress: () => { void openDirections(); } },
+      ],
+    );
+  }
+}
+
+async function advanceStep() {
+  if (currentStep !== 1 || !acceptance?.id) {
+    return;
+  }
+
+  try {
+    await apiPost<Acceptance>(
+      `/acceptances/${acceptance.id}/arrive`,
+      {},
+    );
+    setCurrentStep(2);
+  } catch (error) {
+    Alert.alert(
+      'Could not mark arrival',
+      error instanceof Error
+        ? error.message
+        : 'Please try again when you reach the hospital.',
+    );
+  }
+}
 
   if (loading) {
     return (
@@ -294,7 +489,7 @@ export default function ActiveRequestScreen() {
             </Text>
 
             <Text style={styles.locationText}>
-              Bengaluru • {request.current_radius_km} km response radius
+              Bengaluru - {request.current_radius_km} km response radius
             </Text>
           </View>
         </View>
@@ -334,14 +529,7 @@ export default function ActiveRequestScreen() {
             showsMyLocationButton={false}
             toolbarEnabled={false}
           >
-            <Marker
-              coordinate={{
-                latitude: request.latitude,
-                longitude: request.longitude,
-              }}
-              title={request.hospital_name}
-              description="Emergency blood donation destination"
-            />
+            <Marker coordinate={{ latitude: request.latitude, longitude: request.longitude }} title={request.hospital_name} description="Emergency blood donation destination"><View style={styles.hospitalMapMarker}><View style={styles.hospitalMapMarkerInner}><Text style={styles.hospitalMapMarkerText}>+</Text></View></View></Marker>
           </MapView>
 
           <View style={styles.mapFooter}>
@@ -416,7 +604,7 @@ export default function ActiveRequestScreen() {
                           styles.stepNumberActive,
                       ]}
                     >
-                      {isDone ? '✓' : index + 1}
+                      {isDone ? 'OK' : index + 1}
                     </Text>
                   </View>
 
@@ -522,7 +710,7 @@ export default function ActiveRequestScreen() {
               currentStep === 2 ? 1 : 0.85
             }
             disabled={currentStep === 2}
-            onPress={advanceStep}
+           onPress={currentStep === 0 ? startJourney : advanceStep}
           >
             <Text style={styles.primaryButtonText}>
               {currentStep === 0 &&
@@ -544,7 +732,7 @@ export default function ActiveRequestScreen() {
             }
           >
             <Text style={styles.completedButtonText}>
-              ✓ DONATION COMPLETED — VIEW HISTORY
+              DONATION COMPLETED - VIEW HISTORY
             </Text>
           </TouchableOpacity>
         )}
@@ -1029,4 +1217,36 @@ const styles = StyleSheet.create({
     marginTop: 16,
     lineHeight: 17,
   },
+  hospitalMapMarker: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 52,
+    height: 52,
+  },
+
+  hospitalMapMarkerInner: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#9B1C31',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 7,
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+  },
+
+  hospitalMapMarkerText: {
+    color: '#FFFFFF',
+    fontSize: 25,
+    fontWeight: '300',
+  },
 });
+
+
+
+

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "947222761087",
+    "project_id": "hemolink-a5d02",
+    "storage_bucket": "hemolink-a5d02.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:947222761087:android:3fdf9dea1aa9b6c3a4794a",
+        "android_client_info": {
+          "package_name": "com.pavanmahesh131313.HemoLinkMobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAO4ETjA6RVZdtxg8hfQp5Oraz9PM3oEE0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
